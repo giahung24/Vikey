@@ -13,6 +13,10 @@ import Foundation
 ///     2026-12-02 19:43:09 X pid=812 n=1 mem=34MB peak=38MB
 ///     2026-12-02 19:44:10 H pid=812 stuck at=haptics for=1000ms
 ///     2026-12-02 19:44:27 H pid=812 back at=haptics after=18176ms
+///
+/// Between C and O (Spotlight freezes, build 91): W iOS is about to show it (field, size, height), L its size or height
+/// changed, P it still waits (with the step and counts), Z a gap in HangWatch's ticks (most likely iOS suspended the
+/// process). They move a process's last time, not how it ended.
 enum LaunchLog {
     static let fileName = "launch-log.txt"   // the same name as VK_LAUNCH_FILE in Keyboard/LaunchMark.h
 
@@ -64,8 +68,9 @@ enum LaunchLog {
                   let pid = Int32(parts[3].dropFirst(4)) else { continue }
             let time = "\(parts[0]) \(parts[1])"
             if kind == "O" { s.openings += 1 }
-            if kind == "H" {   // not how the process ended: its C, O or X line before it says that
-                if parts.count > 4, parts[4] == "stuck" { s.hangs.append(time) }
+            if kind == "H", parts.count > 4, parts[4] == "stuck" { s.hangs.append(time) }
+            guard "SCOX".contains(kind) else {   // H, W, L, P, Z: the process was still there, not how it ended
+                if let i = latest[pid] { blocks[i].time = time; blocks[i].line = n }   // (CodeRabbit on #186)
                 continue
             }
             if kind == "S" {

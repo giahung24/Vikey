@@ -21,6 +21,8 @@ enum HangWatch {
         var asked: TimeInterval?   // when the main thread was asked to answer, and hasn't yet
         var stuckAt: String?       // the step it was at when reported stuck
         var lastTick: TimeInterval = 0
+        var lastStep = "start"     // the step at the last tick: where a gap in the ticks began
+        var sleeps = 0             // Z lines written by this process (capped)
     }
     private static let state = OSAllocatedUnfairLock(initialState: State())
     private static let queue = DispatchQueue(label: "vikey.hangwatch", qos: .utility)
@@ -31,6 +33,13 @@ enum HangWatch {
         LaunchRecorder.hang(stuck: stuck, step: step, ms: ms)
     }
 
+    /// Where gaps go: the watch's own ticks stopped for `ms`, from `step` (the step at the tick before) to `now`. Most
+    /// likely iOS suspended the whole process; a starved background queue would look the same. Tony's build 91
+    /// Spotlight freezes had no hang: was Vikey's process stopped while iOS didn't show it? (Z lines)
+    static var slept: (_ step: String, _ now: String, _ ms: Int) -> Void = { step, now, ms in
+        LaunchRecorder.slept(step: step, now: now, ms: ms)
+    }
+    static let sleepsLogged = 40
     /// The step the main thread is at now.
     static func at(_ step: String) { state.withLock { $0.step = step } }
 
@@ -40,7 +49,7 @@ enum HangWatch {
     /// From when the keyboard loads (main thread).
     static func start() {
         guard on, timer == nil else { return }
-        state.withLock { $0 = State(step: $0.step) }
+        state.withLock { $0 = State(step: $0.step, sleeps: $0.sleeps) }
         let t = DispatchSource.makeTimerSource(queue: queue)
         t.schedule(deadline: .now() + interval, repeating: interval, leeway: .milliseconds(50))
         t.setEventHandler { check(now: ProcessInfo.processInfo.systemUptime) }
@@ -63,8 +72,12 @@ enum HangWatch {
         // only queues the write.
         let ask = state.withLock { s -> Bool in
             // a late tick: the whole process was asleep (iOS suspends a keyboard off screen), not only its main thread
-            if s.lastTick > 0, now - s.lastTick > interval * 4, s.stuckAt == nil { s.asked = nil }
+            if s.lastTick > 0, now - s.lastTick > interval * 4, s.stuckAt == nil {
+                s.asked = nil
+                if s.sleeps < sleepsLogged { s.sleeps += 1; slept(s.lastStep, s.step, Int((now - s.lastTick) * 1000)) }
+            }
             s.lastTick = now
+            s.lastStep = s.step
             guard let a = s.asked else { s.asked = now; return true }
             if s.stuckAt == nil, now - a >= limit {
                 s.stuckAt = s.step
