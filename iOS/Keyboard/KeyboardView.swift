@@ -12,13 +12,13 @@ enum Diag {
     /// The last touch on a key that isn't a letter or symbol: where, the key under it and what it typed (Tony on the
     /// Duo: a tap on delete typed n). Kinds only, and no place for letters and symbols: that would give away the text.
     static var lastTouch = ""
-    /// `space`: the space bar's frame on the letters page. A touch over it or just above it also says how far from its
-    /// top edge (Tony on the folded Duo: taps on the space bar typed n), and a letter typed there only how far above it.
-    static func noteTouch(_ p: CGPoint, under: KeyKind?, typed: KeyKind?, space: CGRect? = nil) {
+    /// `spaces`: the space bars on the letters page (two when split). A touch over one or just above it also says how
+    /// far from its top edge (Tony on the folded Duo: taps on the space bar typed n), and a letter typed there only how
+    /// far above it.
+    static func noteTouch(_ p: CGPoint, under: KeyKind?, typed: KeyKind?, spaces: [CGRect] = []) {
         let u = name(under), t = name(typed)
-        let near = space.flatMap { s -> Int? in
-            p.x >= s.minX && p.x <= s.maxX && p.y >= s.minY - nearSpace && p.y <= s.maxY ? Int((p.y - s.minY).rounded()) : nil
-        }
+        let near = spaces.first { p.x >= $0.minX && p.x <= $0.maxX && p.y >= $0.minY - nearSpace && p.y <= $0.maxY }
+            .map { Int((p.y - $0.minY).rounded()) }
         if u == "letter" || u == "symbol" {
             if t == "letter", let dy = near { lastTouch = "near space: dy=\(dy) typed=letter"; return }
             lastTouch = t == u ? "" : "under=\(u) typed=\(t)" + (t == "space" ? near.map { " space dy=\($0)" } ?? "" : "")
@@ -903,9 +903,9 @@ final class KeyboardView: UIView {
         return bestD < 44 * 44 ? best : nil   // edges and gaps belong to the nearest key, like the system keyboard
     }
     private func kind(of cap: KeyCap) -> KeyKind? { keys.first { $0.view === cap }?.def.kind }
-    /// The space bar on the letters page (diagnostics).
-    private var spaceFrame: CGRect? {
-        layer_ == .letters ? keys.first { $0.def.kind == .space && !$0.view.isHidden }?.view.frame : nil
+    /// The space bars on the letters page, two when split (diagnostics).
+    private var spaceFrames: [CGRect] {
+        layer_ == .letters ? keys.filter { $0.def.kind == .space && !$0.view.isHidden }.map(\.view.frame) : []
     }
     static var tapModelOn = true   // tests: off measures the engine's pick alone
 
@@ -976,7 +976,7 @@ final class KeyboardView: UIView {
             // may change the layer (a symbol after a slide off 123 goes back to ABC): the new touch is on those keys
             if let prev = touch, let pk = touchKey { finish(prev, on: pk) }
             let hit = key(at: p)
-            if Diag.on { touchUnder = cap(at: p).flatMap { kind(of: $0) }; Diag.noteTouch(p, under: touchUnder, typed: hit?.kind, space: spaceFrame) }
+            if Diag.on { touchUnder = cap(at: p).flatMap { kind(of: $0) }; Diag.noteTouch(p, under: touchUnder, typed: hit?.kind, spaces: spaceFrames) }
             if oddGeometry != nil { noteOddTouch(p, under: cap(at: p).flatMap { kind(of: $0) }, typed: hit?.kind) }
             guard let (c, k) = hit else { continue }
             touch = t; touchKey = c; touchStart = p; slideFromLayer = false
@@ -1060,7 +1060,7 @@ final class KeyboardView: UIView {
             case .backspace, .shift, .layer: break   // handled on touch-down
             default:
                 lastTapPoint = joined(touchStart)
-                if Diag.on { Diag.noteTouch(touchStart, under: touchUnder, typed: k, space: spaceFrame) }   // a slide may have moved it
+                if Diag.on { Diag.noteTouch(touchStart, under: touchUnder, typed: k, spaces: spaceFrames) }   // a slide may have moved it
                 delegate?.keyboard(self, didTap: k)
                 if wasSlide, case .char = k { delegate?.keyboard(self, didTap: .layer(.letters)) }
             }
