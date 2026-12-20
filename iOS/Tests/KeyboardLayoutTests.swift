@@ -374,6 +374,16 @@ final class SpaceBarAlwaysShowsTests: XCTestCase {
         XCTAssertEqual(Diag.lastTouch, "")
         Diag.noteTouch(CGPoint(x: 450, y: 150), under: .char("n"), typed: .backspace)
         XCTAssertEqual(Diag.lastTouch, "under=letter typed=delete")
+        // near the space bar: how far from its top edge; for a letter typed there, only that
+        let space = CGRect(x: 160, y: 226, width: 200, height: 49)
+        Diag.noteTouch(CGPoint(x: 318, y: 219.6), under: .char("n"), typed: .char("n"), space: space)
+        XCTAssertEqual(Diag.lastTouch, "near space: dy=-6 typed=letter")
+        Diag.noteTouch(CGPoint(x: 318, y: 200), under: .char("n"), typed: .char("n"), space: space)
+        XCTAssertEqual(Diag.lastTouch, "", "higher up: an ordinary letter")
+        Diag.noteTouch(CGPoint(x: 318, y: 230), under: .space, typed: .space, space: space)
+        XCTAssertEqual(Diag.lastTouch, "at=318,230 under=space typed=space space dy=4")
+        Diag.noteTouch(CGPoint(x: 318, y: 222), under: .char("n"), typed: .space, space: space)
+        XCTAssertEqual(Diag.lastTouch, "under=letter typed=space space dy=-4")
         Diag.lastTouch = ""
     }
 
