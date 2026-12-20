@@ -376,6 +376,32 @@ final class DuoLayoutTests: XCTestCase {
     }
 
     /// Beside another app the window is narrower: not Apple's Duo layout, the keyboard's own.
+    /// After a finished word, every touch on the space bar types space, folded as on an iPhone (Tony, folded Duo: taps
+    /// on the space bar typed n). Apple's keyboard types the letter above for touches up to about 5 pt into the bar.
+    func testSpaceBarKeepsItsTouchesAfterAWord() throws {
+        SuggestLM.warmUpNow()
+        let iPhone = Posture(name: "iPhone", screen: CGSize(width: 440, height: 956), offset: 0, width: 440, q: 0, key: 0, a: 0, z: 0,
+                             shift: 0, deleteRight: 0, bottom: [], radius: 0, accuracy: 0)
+        for p in [Self.postures[0], iPhone] {
+            let kb = keyboard(p)
+            let sp = try XCTUnwrap(frame(kb, .space))
+            let english = [("screen", "this "), ("the", "I hit "), ("when", "call me "), ("mode", "this "), ("often", "too ")]
+            let vietnamese = [("khoong", "tooi "), ("tooi", ""), ("ddi", "ddi "), ("cos", "cos ")]
+            for (word, before, vi) in english.map({ ($0, $1, false) }) + vietnamese.map({ ($0, $1, true) }) {
+                let odds = vi ? SuggestLM.vietnamese.nextKeys(word, before: before, toneNow: KeyboardViewController.viToneNow)
+                    : SuggestLM.shared.nextLetters(word, before: before)
+                let o = try XCTUnwrap(odds, word)
+                kb.letterOdds = { (o, vi) }
+                for x in stride(from: sp.minX + 1, through: sp.maxX - 1, by: 5) {
+                    for y in stride(from: sp.minY + 0.5, through: sp.maxY - 0.5, by: 3) {
+                        XCTAssertEqual(kb.key(at: CGPoint(x: x, y: y))?.kind, .space, "\(p.name) after \(word) at \(Int(x)),\(Int(y))")
+                    }
+                }
+            }
+            kb.letterOdds = nil
+        }
+    }
+
     func testOtherWidthsKeepTheirLayout() {
         DuoLayout.screenForTests = CGSize(width: 669, height: 951)
         XCTAssertNil(DuoLayout.current(width: 330))
