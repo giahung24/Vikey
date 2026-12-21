@@ -413,7 +413,17 @@ final class KeyboardView: UIView {
         laidOutScreen = window?.screen.bounds.size ?? .zero
         if laidOutScreen.width > 0 { DuoLayout.windowScreen = laidOutScreen }
         noteReach(currentReach())   // first: the width below, and with it the Duo's layout or not, follows it
-        if builtStyle != layoutStyle { makeKeys(); splitMenu.isHidden = true }   // the Duo folded or opened, or turned
+        if builtStyle != layoutStyle {   // the Duo folded or opened, or turned; or the keys went into or out of `reach`
+            // a key held now gets its new cap, or its letter would be lost at the lift (CodeRabbit on #188)
+            let held = touchKey.flatMap { c in keys.firstIndex { $0.view === c } }.map { i in
+                (kind: keys[i].def.kind, nth: keys[..<i].filter { $0.def.kind == keys[i].def.kind }.count)
+            }
+            makeKeys(); splitMenu.isHidden = true
+            if let h = held {
+                let same = keys.filter { $0.def.kind == h.kind }
+                if let k = same.indices.contains(h.nth) ? same[h.nth] : same.first { touchKey = k.view; k.view.backgroundColor = k.view.pressedColor }
+            }
+        }
         let W = width ?? bounds.width
         var m = Self.metrics(compactHeight: compactHeight, width: width)
         // less height than the rows need (iOS kept the folded Duo's height when it opened under the keyboard): the
@@ -1150,8 +1160,14 @@ final class KeyboardView: UIView {
         guard let k = kind(of: c), case .char(let ch) = k, let list = Self.alternateTable[ch] else { return }
         let upper = shift != .off && layer_ == .letters
         popup.isHidden = true
-        alternates.show(list.map { upper ? $0.uppercased() : $0 }, over: c, in: self)
+        alternates.show(list.map { upper ? $0.uppercased() : $0 }, over: c, in: self, maxX: width ?? bounds.width)
         if haptics { tick() }
+    }
+    func showAlternatesForTests(_ kind: KeyKind) { keys.first { $0.def.kind == kind }.map { showAlternates(for: $0.view) } }
+    var alternatesFrameForTests: CGRect? { alternates.isHidden ? nil : alternates.frame }
+    func holdForTests(_ kind: KeyKind) { touchKey = keys.first { $0.def.kind == kind }?.view }
+    var heldForTests: (kind: KeyKind, current: Bool)? {
+        touchKey.map { c in (kind(of: c) ?? .space, keys.contains { $0.view === c }) }
     }
 }
 
@@ -1295,8 +1311,10 @@ final class AlternatesView: UIView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    func show(_ items: [String], over key: KeyCap, in parent: UIView) {
+    /// `maxX`: the right edge touches reach (KeyboardView.reach), the parent's width by default.
+    func show(_ items: [String], over key: KeyCap, in parent: UIView, maxX: CGFloat? = nil) {
         labels.forEach { $0.removeFromSuperview() }
+        let right = min(maxX ?? parent.bounds.width, parent.bounds.width)
         labels = items.map { s in
             let l = UILabel(); l.text = s; l.font = .systemFont(ofSize: 24); l.textAlignment = .center
             l.textColor = dark ? .white : .black; addSubview(l); return l
@@ -1304,7 +1322,7 @@ final class AlternatesView: UIView {
         let w: CGFloat = 34, h: CGFloat = 46
         let total = CGFloat(items.count) * w + 8
         var x = key.frame.minX - 4
-        if x + total > parent.bounds.width - 2 { x = parent.bounds.width - 2 - total }
+        if x + total > right - 2 { x = right - 2 - total }
         x = max(2, x)
         frame = CGRect(x: x, y: max(0, key.frame.minY - h - 6), width: total, height: h)
         for (i, l) in labels.enumerated() { l.frame = CGRect(x: 4 + CGFloat(i) * w, y: 0, width: w, height: h) }

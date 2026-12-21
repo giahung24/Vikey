@@ -350,6 +350,26 @@ final class DuoLayoutTests: XCTestCase {
         XCTAssertGreaterThan(try XCTUnwrap(frame(kb, .backspace)).maxX, 600)
     }
 
+    /// In the short scene the strip of O's alternates stays in reach too, and a key held while the keys move into or
+    /// out of reach keeps its letter: it gets the new layout's cap (CodeRabbit on #188).
+    func testShortSceneAlternatesAndHeldKey() throws {
+        let kb = keyboard(Self.postures[2])
+        kb.holdForTests(.char("o"))
+        DuoLayout.screenForTests = CGSize(width: 466, height: 678)
+        kb.sceneWidthForTests = 466
+        kb.layoutForTouch()
+        let held = try XCTUnwrap(kb.heldForTests)
+        XCTAssertEqual(held.kind, .char("o"))
+        XCTAssertTrue(held.current, "the held key's cap is one of the keys now")
+        kb.showAlternatesForTests(.char("o"))
+        let strip = try XCTUnwrap(kb.alternatesFrameForTests)
+        XCTAssertLessThanOrEqual(strip.maxX, 466)
+        kb.sceneWidthForTests = 669
+        kb.layoutForTouch()
+        XCTAssertEqual(kb.heldForTests?.kind, .char("o"))
+        XCTAssertEqual(kb.heldForTests?.current, true, "and back out of it")
+    }
+
     /// A screen that doesn't fit the keyboard is noted once (the log, and the controller measures the keyboard again);
     /// the right screen clears it. Beside another app (narrower) is not odd; a window off its scene's corner is noted
     /// but measures nothing again.
