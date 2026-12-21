@@ -141,6 +141,12 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         // .stall: the main thread stuck for 2 s, for the launch log's H lines (HangWatch)
         testHooks.observe("com.devuap.vikey.test.stall") { HangWatch.at("test stall"); Thread.sleep(forTimeInterval: 2) }
         testHooks.observe("com.devuap.vikey.test.odd") { [weak self] in self?.keyboard.checkGeometry(screen: CGSize(width: 951, height: 669)) }
+        // .short: the keyboard's scene only the folded screen's 466 pt wide (Tony's Duo, 2026-12-21); again: back to normal
+        testHooks.observe("com.devuap.vikey.test.short") { [weak self] in
+            guard let k = self?.keyboard else { return }
+            k.sceneWidthForTests = k.sceneWidthForTests == nil ? 466 : nil
+            k.layoutForTouch()
+        }
         #endif
         keyboard.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(keyboard)

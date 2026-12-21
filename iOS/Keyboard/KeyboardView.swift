@@ -261,7 +261,8 @@ final class KeyboardView: UIView {
         return m.top + 3 * m.pitch + m.keyH + m.bottom
     }
     private var compactHeight: Bool { traitCollection.verticalSizeClass == .compact }
-    private var width: CGFloat? { bounds.width > 0 ? bounds.width : nil }
+    /// The width the keys are laid out in: the keyboard's, or less where touches don't reach (`reach`).
+    private var width: CGFloat? { bounds.width > 0 ? min(bounds.width, reach ?? .infinity) : nil }
     private var wide: Bool { Self.wide(width, compactHeight: compactHeight) }
     private var fontsWide: Bool?   // the sizes the labels were set for
 
@@ -411,8 +412,12 @@ final class KeyboardView: UIView {
         splitShift = 0; splitMid = .infinity
         laidOutScreen = window?.screen.bounds.size ?? .zero
         if laidOutScreen.width > 0 { DuoLayout.windowScreen = laidOutScreen }
+        // first: the width below, and with it the Duo's layout or not, follows it. Not while a key is held: its cap, its
+        // alternates and its long press stay with the keys it started on; reset() lays out again after the lift
+        // (CodeRabbit on #188)
+        if touch == nil { noteReach(currentReach()) }
         if builtStyle != layoutStyle { makeKeys(); splitMenu.isHidden = true }   // the Duo folded or opened, or turned
-        let W = bounds.width
+        let W = width ?? bounds.width
         var m = Self.metrics(compactHeight: compactHeight, width: width)
         // less height than the rows need (iOS kept the folded Duo's height when it opened under the keyboard): the
         // rows close up to fit, so the bottom one, with the space bar, is never cut off (a Duo user, 2026-12-14)
@@ -565,7 +570,7 @@ final class KeyboardView: UIView {
 
     /// The keys' frames on the Duo, as Apple's keyboard has them there (DuoLayout). In rowKinds() order.
     private func duoFrames(_ d: DuoLayout, m: (top: CGFloat, keyH: CGFloat, pitch: CGFloat, bottom: CGFloat)) -> [CGRect] {
-        let W = bounds.width, side = d.side, gap = d.gap, key = d.key, fn = d.function, pitch = key + gap
+        let W = width ?? bounds.width, side = d.side, gap = d.gap, key = d.key, fn = d.function, pitch = key + gap
         var frames: [CGRect] = []
         func rect(_ r: Int, _ x: CGFloat, _ w: CGFloat) -> CGRect { CGRect(x: x, y: m.top + CGFloat(r) * m.pitch, width: w, height: m.keyH) }
         let corner = cornerRect(m.top)   // VI/EN, up in the strip
@@ -830,7 +835,7 @@ final class KeyboardView: UIView {
     /// and find the old layout's keys: the open keyboard's N is under the folded one's delete (Tony: "delete types n").
     /// A new screen from iOS (turned, folded, opened) with the same keyboard size: laid out again too.
     func layoutForTouch() {
-        if bounds.size != laidOutSize || (window?.screen.bounds.size).map({ $0 != laidOutScreen }) == true {
+        if bounds.size != laidOutSize || (window?.screen.bounds.size).map({ $0 != laidOutScreen }) == true || currentReach() != reach {
             if Diag.on {
                 let s = window?.screen.bounds.size ?? .zero
                 KBLog.add("touch before layout: \(Int(laidOutSize.width))x\(Int(laidOutSize.height)) → \(Int(bounds.width))x\(Int(bounds.height)), screen \(Int(laidOutScreen.width))x\(Int(laidOutScreen.height)) → \(Int(s.width))x\(Int(s.height))")
@@ -838,6 +843,33 @@ final class KeyboardView: UIView {
             setNeedsLayout()
         }
         layoutIfNeeded()
+    }
+
+    /// How far right touches reach, when iOS gives the keyboard a scene narrower than the keyboard (nil: all of it).
+    /// Tony's Duo, 2026-12-21, open upright: the keyboard was 655 pt wide but its scene was the folded screen's, 466 pt,
+    /// and every touch right of that came in at x=465, so delete and m typed n and return typed space. The keys are then
+    /// laid out in the part touches reach, so each key types what it shows. Only on the Duo: no other device has done it.
+    private(set) var reach: CGFloat?
+    var sceneWidthForTests: CGFloat?
+    static func reach(keyboardWidth kw: CGFloat, sceneWidth: CGFloat, from x: CGFloat) -> CGFloat? {
+        guard DuoLayout.isKeyboardWidth(kw), sceneWidth > 0 else { return nil }
+        let edge = sceneWidth - x
+        return edge < kw - 3 && edge >= 300 ? edge : nil
+    }
+    private func currentReach() -> CGFloat? {
+        if let s = sceneWidthForTests { return Self.reach(keyboardWidth: bounds.width, sceneWidth: s, from: 0) }
+        guard let w = window, let scene = w.windowScene?.coordinateSpace.bounds.size else { return nil }
+        return Self.reach(keyboardWidth: bounds.width, sceneWidth: scene.width, from: w.frame.minX + convert(CGPoint.zero, to: nil).x)
+    }
+    private func noteReach(_ r: CGFloat?) {
+        guard r != reach else { return }
+        let scene = window?.windowScene?.coordinateSpace.bounds.size ?? .zero
+        if let r {
+            KBLog.add("short scene: keyboard=\(Int(bounds.width)) scene=\(Int(scene.width))x\(Int(scene.height)): keys in \(Int(r)) pt")
+        } else {
+            KBLog.add("short scene over: keyboard=\(Int(bounds.width)) scene=\(Int(scene.width))x\(Int(scene.height))")
+        }
+        reach = r
     }
 
     /// iOS's account of the keyboard's place that doesn't fit the keyboard: on the Duo, a screen whose keyboard is
@@ -1083,6 +1115,7 @@ final class KeyboardView: UIView {
         popup.isHidden = true
         alternates.isHidden = true
         if cursorMode { cursorMode = false; refreshLabels(); delegate?.keyboardCursorModeEnded(self) }
+        if currentReach() != reach { setNeedsLayout() }   // the reach that waited for the lift (layoutSubviews)
     }
 
     private func startHold(after s: TimeInterval, _ f: @escaping () -> Void) {
@@ -1121,9 +1154,18 @@ final class KeyboardView: UIView {
         guard let k = kind(of: c), case .char(let ch) = k, let list = Self.alternateTable[ch] else { return }
         let upper = shift != .off && layer_ == .letters
         popup.isHidden = true
-        alternates.show(list.map { upper ? $0.uppercased() : $0 }, over: c, in: self)
+        alternates.show(list.map { upper ? $0.uppercased() : $0 }, over: c, in: self, maxX: width ?? bounds.width)
         if haptics { tick() }
     }
+    func showAlternatesForTests(_ kind: KeyKind) { keys.first { $0.def.kind == kind }.map { showAlternates(for: $0.view) } }
+    var alternatesFrameForTests: CGRect? { alternates.isHidden ? nil : alternates.frame }
+    var alternateForTests: String? { alternates.isHidden ? nil : alternates.selected }
+    func selectAlternateForTests(at x: CGFloat) { alternates.select(at: CGPoint(x: x - alternates.frame.minX, y: 0)) }
+    func holdForTests(_ kind: KeyKind) { touch = UITouch(); touchKey = keys.first { $0.def.kind == kind }?.view }
+    var heldForTests: (kind: KeyKind, current: Bool)? {
+        touchKey.map { c in (kind(of: c) ?? .space, keys.contains { $0.view === c }) }
+    }
+    func liftForTests() { if let t = touch, let c = touchKey { finish(t, on: c) } }
 }
 
 /// One key.
@@ -1266,8 +1308,10 @@ final class AlternatesView: UIView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    func show(_ items: [String], over key: KeyCap, in parent: UIView) {
+    /// `maxX`: the right edge touches reach (KeyboardView.reach), the parent's width by default.
+    func show(_ items: [String], over key: KeyCap, in parent: UIView, maxX: CGFloat? = nil) {
         labels.forEach { $0.removeFromSuperview() }
+        let right = min(maxX ?? parent.bounds.width, parent.bounds.width)
         labels = items.map { s in
             let l = UILabel(); l.text = s; l.font = .systemFont(ofSize: 24); l.textAlignment = .center
             l.textColor = dark ? .white : .black; addSubview(l); return l
@@ -1275,7 +1319,7 @@ final class AlternatesView: UIView {
         let w: CGFloat = 34, h: CGFloat = 46
         let total = CGFloat(items.count) * w + 8
         var x = key.frame.minX - 4
-        if x + total > parent.bounds.width - 2 { x = parent.bounds.width - 2 - total }
+        if x + total > right - 2 { x = right - 2 - total }
         x = max(2, x)
         frame = CGRect(x: x, y: max(0, key.frame.minY - h - 6), width: total, height: h)
         for (i, l) in labels.enumerated() { l.frame = CGRect(x: 4 + CGFloat(i) * w, y: 0, width: w, height: h) }
