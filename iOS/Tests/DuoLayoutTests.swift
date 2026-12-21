@@ -371,6 +371,43 @@ final class DuoLayoutTests: XCTestCase {
         XCTAssertLessThanOrEqual(strip.maxX, 466)
     }
 
+    final class Typed: KeyboardViewDelegate {
+        var taps: [KeyKind] = [], alternates: [String] = []
+        func keyboard(_ view: KeyboardView, didTap kind: KeyKind) { taps.append(kind) }
+        func keyboard(_ view: KeyboardView, insertAlternate text: String) { alternates.append(text) }
+        func keyboardBackspaceRepeat(_ view: KeyboardView, count n: Int) {}
+        func keyboard(_ view: KeyboardView, moveCursorBy offset: Int) {}
+        func keyboardCursorModeEnded(_ view: KeyboardView) {}
+        func keyboard(_ view: KeyboardView, pickSuggestion index: Int) {}
+    }
+
+    /// Ô picked on O's strip in the short scene, then iOS gives the full width back before the lift: ô is typed, not o,
+    /// and the keys go back to the full width after (CodeRabbit on #188).
+    func testAlternatePickedBeforeTheSceneComesBackIsTyped() throws {
+        let kb = keyboard(Self.postures[2])
+        let typed = Typed(); kb.delegate = typed
+        DuoLayout.screenForTests = CGSize(width: 466, height: 678)
+        kb.sceneWidthForTests = 466
+        kb.layoutForTouch()
+        XCTAssertEqual(kb.reach, 466)
+        kb.holdForTests(.char("o"))
+        kb.showAlternatesForTests(.char("o"))
+        let strip = try XCTUnwrap(kb.alternatesFrameForTests)
+        kb.selectAlternateForTests(at: strip.minX + 4 + 34 * 1.5)   // the second cell: ô
+        XCTAssertEqual(kb.alternateForTests, "ô")
+        DuoLayout.screenForTests = Self.postures[2].screen
+        kb.sceneWidthForTests = 669
+        kb.layoutForTouch()
+        XCTAssertEqual(kb.reach, 466, "not while O is held")
+        XCTAssertEqual(kb.alternateForTests, "ô", "the strip and its pick stay")
+        kb.liftForTests()
+        XCTAssertEqual(typed.alternates, ["ô"])
+        XCTAssertTrue(typed.taps.isEmpty, "not o")
+        kb.layoutIfNeeded()
+        XCTAssertNil(kb.reach, "the full width after the lift")
+        XCTAssertGreaterThan(try XCTUnwrap(frame(kb, .backspace)).maxX, 600)
+    }
+
     /// A screen that doesn't fit the keyboard is noted once (the log, and the controller measures the keyboard again);
     /// the right screen clears it. Beside another app (narrower) is not odd; a window off its scene's corner is noted
     /// but measures nothing again.

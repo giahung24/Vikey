@@ -1159,6 +1159,8 @@ final class KeyboardView: UIView {
     }
     func showAlternatesForTests(_ kind: KeyKind) { keys.first { $0.def.kind == kind }.map { showAlternates(for: $0.view) } }
     var alternatesFrameForTests: CGRect? { alternates.isHidden ? nil : alternates.frame }
+    var alternateForTests: String? { alternates.isHidden ? nil : alternates.selected }
+    func selectAlternateForTests(at x: CGFloat) { alternates.select(at: CGPoint(x: x - alternates.frame.minX, y: 0)) }
     func holdForTests(_ kind: KeyKind) { touch = UITouch(); touchKey = keys.first { $0.def.kind == kind }?.view }
     var heldForTests: (kind: KeyKind, current: Bool)? {
         touchKey.map { c in (kind(of: c) ?? .space, keys.contains { $0.view === c }) }
