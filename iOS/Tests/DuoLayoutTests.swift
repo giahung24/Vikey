@@ -320,6 +320,36 @@ final class DuoLayoutTests: XCTestCase {
         XCTAssertEqual(stale.key(at: CGPoint(x: del.midX, y: del.midY))?.kind, .backspace)
     }
 
+    /// Tony's Duo, 2026-12-21, open upright: the keyboard 655 pt wide in a scene only the folded screen's 466 wide.
+    /// Every touch right of that came in at x=465 (delete and m typed n, return typed space). The keys go into the part
+    /// touches reach, so a touch iOS moved to the edge types the key drawn at the edge: delete is delete.
+    func testShortSceneKeepsEveryKeyInReach() throws {
+        XCTAssertEqual(KeyboardView.reach(keyboardWidth: 655, sceneWidth: 466, from: 0), 466)
+        XCTAssertNil(KeyboardView.reach(keyboardWidth: 655, sceneWidth: 669, from: 7), "the right scene")
+        XCTAssertNil(KeyboardView.reach(keyboardWidth: 801, sceneWidth: 951, from: 75), "open sideways")
+        XCTAssertNil(KeyboardView.reach(keyboardWidth: 402, sceneWidth: 330, from: 0), "not the Duo")
+        XCTAssertNil(KeyboardView.reach(keyboardWidth: 655, sceneWidth: 0, from: 0), "no scene yet")
+
+        let kb = keyboard(Self.postures[2])
+        XCTAssertGreaterThan(try XCTUnwrap(frame(kb, .backspace)).minX, 466, "the bug: delete out of reach")
+        DuoLayout.screenForTests = CGSize(width: 466, height: 678)   // what iOS reported then
+        kb.sceneWidthForTests = 466
+        kb.layoutForTouch()
+        XCTAssertEqual(kb.reach, 466)
+        for k in kb.capFramesForTests { XCTAssertLessThanOrEqual(k.frame.maxX, 466, "\(k.kind)") }
+        KeyboardView.tapModelOn = false
+        defer { KeyboardView.tapModelOn = true }
+        let del = try XCTUnwrap(frame(kb, .backspace)), ret = try XCTUnwrap(frame(kb, .returnKey))
+        XCTAssertEqual(kb.key(at: CGPoint(x: 465, y: del.midY))?.kind, .backspace, "a touch on delete, moved to x=465")
+        XCTAssertEqual(kb.key(at: CGPoint(x: 465, y: ret.midY))?.kind, .returnKey)
+        XCTAssertEqual(kb.key(at: CGPoint(x: del.midX, y: del.midY))?.kind, .backspace)
+
+        kb.sceneWidthForTests = 669   // iOS put it right: the whole width again at the next touch
+        kb.layoutForTouch()
+        XCTAssertNil(kb.reach)
+        XCTAssertGreaterThan(try XCTUnwrap(frame(kb, .backspace)).maxX, 600)
+    }
+
     /// A screen that doesn't fit the keyboard is noted once (the log, and the controller measures the keyboard again);
     /// the right screen clears it. Beside another app (narrower) is not odd; a window off its scene's corner is noted
     /// but measures nothing again.
