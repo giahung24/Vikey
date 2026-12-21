@@ -412,18 +412,11 @@ final class KeyboardView: UIView {
         splitShift = 0; splitMid = .infinity
         laidOutScreen = window?.screen.bounds.size ?? .zero
         if laidOutScreen.width > 0 { DuoLayout.windowScreen = laidOutScreen }
-        noteReach(currentReach())   // first: the width below, and with it the Duo's layout or not, follows it
-        if builtStyle != layoutStyle {   // the Duo folded or opened, or turned; or the keys went into or out of `reach`
-            // a key held now gets its new cap, or its letter would be lost at the lift (CodeRabbit on #188)
-            let held = touchKey.flatMap { c in keys.firstIndex { $0.view === c } }.map { i in
-                (kind: keys[i].def.kind, nth: keys[..<i].filter { $0.def.kind == keys[i].def.kind }.count)
-            }
-            makeKeys(); splitMenu.isHidden = true
-            if let h = held {
-                let same = keys.filter { $0.def.kind == h.kind }
-                if let k = same.indices.contains(h.nth) ? same[h.nth] : same.first { touchKey = k.view; k.view.backgroundColor = k.view.pressedColor }
-            }
-        }
+        // first: the width below, and with it the Duo's layout or not, follows it. Not while a key is held: its cap, its
+        // alternates and its long press stay with the keys it started on; reset() lays out again after the lift
+        // (CodeRabbit on #188)
+        if touch == nil { noteReach(currentReach()) }
+        if builtStyle != layoutStyle { makeKeys(); splitMenu.isHidden = true }   // the Duo folded or opened, or turned
         let W = width ?? bounds.width
         var m = Self.metrics(compactHeight: compactHeight, width: width)
         // less height than the rows need (iOS kept the folded Duo's height when it opened under the keyboard): the
@@ -1122,6 +1115,7 @@ final class KeyboardView: UIView {
         popup.isHidden = true
         alternates.isHidden = true
         if cursorMode { cursorMode = false; refreshLabels(); delegate?.keyboardCursorModeEnded(self) }
+        if currentReach() != reach { setNeedsLayout() }   // the reach that waited for the lift (layoutSubviews)
     }
 
     private func startHold(after s: TimeInterval, _ f: @escaping () -> Void) {
@@ -1165,10 +1159,11 @@ final class KeyboardView: UIView {
     }
     func showAlternatesForTests(_ kind: KeyKind) { keys.first { $0.def.kind == kind }.map { showAlternates(for: $0.view) } }
     var alternatesFrameForTests: CGRect? { alternates.isHidden ? nil : alternates.frame }
-    func holdForTests(_ kind: KeyKind) { touchKey = keys.first { $0.def.kind == kind }?.view }
+    func holdForTests(_ kind: KeyKind) { touch = UITouch(); touchKey = keys.first { $0.def.kind == kind }?.view }
     var heldForTests: (kind: KeyKind, current: Bool)? {
         touchKey.map { c in (kind(of: c) ?? .space, keys.contains { $0.view === c }) }
     }
+    func liftForTests() { if let t = touch, let c = touchKey { finish(t, on: c) } }
 }
 
 /// One key.

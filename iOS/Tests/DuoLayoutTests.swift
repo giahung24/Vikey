@@ -350,24 +350,25 @@ final class DuoLayoutTests: XCTestCase {
         XCTAssertGreaterThan(try XCTUnwrap(frame(kb, .backspace)).maxX, 600)
     }
 
-    /// In the short scene the strip of O's alternates stays in reach too, and a key held while the keys move into or
-    /// out of reach keeps its letter: it gets the new layout's cap (CodeRabbit on #188).
-    func testShortSceneAlternatesAndHeldKey() throws {
+    /// A key held when the scene changes keeps its cap (and so its letter, alternates and long press): the keys move into
+    /// reach after the lift. Then the strip of O's alternates stays in reach too (CodeRabbit on #188).
+    func testShortSceneWaitsForTheLiftAndKeepsAlternatesInReach() throws {
         let kb = keyboard(Self.postures[2])
         kb.holdForTests(.char("o"))
         DuoLayout.screenForTests = CGSize(width: 466, height: 678)
         kb.sceneWidthForTests = 466
         kb.layoutForTouch()
-        let held = try XCTUnwrap(kb.heldForTests)
-        XCTAssertEqual(held.kind, .char("o"))
-        XCTAssertTrue(held.current, "the held key's cap is one of the keys now")
+        XCTAssertNil(kb.reach, "not while a key is held")
+        XCTAssertEqual(kb.heldForTests?.kind, .char("o"))
+        XCTAssertEqual(kb.heldForTests?.current, true, "the held key's cap is still one of the keys")
+        kb.liftForTests()
+        XCTAssertNil(kb.heldForTests)
+        kb.layoutIfNeeded()
+        XCTAssertEqual(kb.reach, 466, "after the lift")
+        XCTAssertLessThanOrEqual(try XCTUnwrap(frame(kb, .backspace)).maxX, 466)
         kb.showAlternatesForTests(.char("o"))
         let strip = try XCTUnwrap(kb.alternatesFrameForTests)
         XCTAssertLessThanOrEqual(strip.maxX, 466)
-        kb.sceneWidthForTests = 669
-        kb.layoutForTouch()
-        XCTAssertEqual(kb.heldForTests?.kind, .char("o"))
-        XCTAssertEqual(kb.heldForTests?.current, true, "and back out of it")
     }
 
     /// A screen that doesn't fit the keyboard is noted once (the log, and the controller measures the keyboard again);
