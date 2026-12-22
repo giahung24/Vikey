@@ -24,12 +24,15 @@ gh release download "v$VER" -R $REPO -p "Vikey-$VER-*" -D dist/windows --clobber
 MACDMG=$(python3 -c "import json;print(json.load(open('site/release.json'))['download_url'].split('/')[-1])")
 [ -f "site/downloads/$MACDMG" ] || gh release download "v$(echo "$MACDMG" | sed -E "s/^Vikey-(.*)\.dmg$/\1/")" -R $REPO -p "$MACDMG" -D site/downloads --clobber 2>/dev/null || gh release download "v$VER" -R $REPO -p "$MACDMG" -D site/downloads --clobber
 [ -f "site/downloads/$MACDMG" ] || { echo "Mac DMG $MACDMG not found for the site deploy"; exit 1; }
+ROOTS=$(mktemp); trap 'rm -f "$ROOTS"' EXIT
+security find-certificate -a -p /System/Library/Keychains/SystemRootCertificates.keychain > "$ROOTS"
 NOTES=$(sed -n "/<!-- release $VER -->/,/<!-- \/release -->/p" site/pages/changelog.html | grep -v '<h2>\|<!--')
 for ARCH in x64 arm64; do
   F=dist/windows/Vikey-$VER-$ARCH-Setup.exe
   [ -f "$F" ] || { echo "missing $F"; exit 1; }
-  # CI signs with the Certum certificate (secrets CERTUM_EMAIL/CERTUM_OTP); never publish an unsigned installer
-  osslsigncode verify "$F" >/dev/null 2>&1 || { echo "$F is not Authenticode-signed (CI secrets missing?)"; [ "$ALLOW_UNSIGNED" = 1 ] || exit 1; }
+  # CI signs with the Certum certificate (secrets CERTUM_EMAIL/CERTUM_OTP); never publish an unsigned installer.
+  # osslsigncode's own CA bundle lacks Certum's root, so the chain is checked against the macOS system roots.
+  osslsigncode verify -CAfile "$ROOTS" -in "$F" >/dev/null 2>&1 || { echo "$F is not Authenticode-signed (CI secrets missing?)"; [ "$ALLOW_UNSIGNED" = 1 ] || exit 1; }
   SIG=$(~/.tools/sparkle/bin/sign_update --ed-key-file ~/.secrets/vikey_sparkle_ed25519 "$F")
   cp "$F" dist/windows/Vikey-$VER-$ARCH-portable.zip site/downloads/
   python3 Tools/release/appcast.py windows "$VER" "$BUILD" "$ARCH" "https://vikey.app/downloads/Vikey-$VER-$ARCH-Setup.exe" "$SIG" "$NOTES"
