@@ -242,3 +242,12 @@ D69	1	his his {}his 	hí hí hí 	1	← → back to the same spot: the word afte
 D69	1	his his {his 	hí hí his 	0	typed after moving away (← only): no repeat, "his" is English again
 D69	1	his his <,	hí hí,	1	Backspace over the space and a comma: the repeated word stays Vietnamese
 D69	1	his his <<<<<<his 	his 	0	Backspace through both words: a lone "his" is English again
+D79	1	rejeu 	rejeu 	0	the tone key between the two keys of ê isn't how "rệu" is typed: French
+D79	1	rejet 	rejet 	0	same: not "rệt", a rare word
+D79	0	le rejeu 	le rejeu 	0	same in English mode
+D79	1	reeuj 	rệu 	1	vowel first, then the tone: Vietnamese
+D79	1	reuej 	rệu 	1	tone at the end: Vietnamese
+D79	1	rox reejt 	rõ rệt 	1	the rare word in its usual order stays
+D79	1	viejet 	việt 	1	a common word typed in that order still converts
+D79	0	nhasat 	nhất 	1	same in English mode
+D79	1	toxoong 	toõng 	1	a real "oo" (three o keys) isn't a split ô

@@ -1709,6 +1709,21 @@ static bool asHasLiteralWordShape(const Uint32* keys, int count, bool telexToneE
     return asHasInternalCapital(keys, count) || asHasSeparatedVowels(keys, count, telexToneEdits);
 }
 
+#ifndef AS_SPLIT_VN
+#define AS_SPLIT_VN 4   //rệu -5, rệt 3 | việt 15, kệ 18, nhất 32
+#endif
+/** The tone key typed between the two keys of â ê ô ("rejeu", "rejet"). People type the vowel first and the tone after
+ *  it ("reeuj", "reuej"), so in this order only a common syllable is Vietnamese ("viejet", "nhasat"): D79. */
+static bool asToneSplitsDouble(const Uint32* keys, const int& count) {
+    for (int x = 0; x + 2 < count; x++) {
+        const char c = asLetterOf(keys[x]), t = asLetterOf(keys[x + 1]);
+        if ((c == 'a' || c == 'e' || c == 'o') && (t == 's' || t == 'f' || t == 'r' || t == 'x' || t == 'j') &&
+            asLetterOf(keys[x + 2]) == c && (x == 0 || asLetterOf(keys[x - 1]) != c) &&
+            (x + 3 >= count || asLetterOf(keys[x + 3]) != c)) return true;   //not a real "oo" ("xoong")
+    }
+    return false;
+}
+
 /** The same keys, capitals aside ("His his"). */
 static bool asSameLetters(const Uint32* a, const int& na, const Uint32* b, const int& nb) {
     if (na != nb) return false;
@@ -1764,6 +1779,8 @@ static bool asShouldRestoreToEnglishCore(bool& literalOnly) {
     if (!asRawWord(KeyStates, _stateIndex, raw)) return false;
     int en = asEnglishScore(raw);
     int vn = asVietnameseScore(word);
+    const bool split = vn < AS_SPLIT_VN && _asDropN == 0 && asToneSplitsDouble(KeyStates, _stateIndex);   //"rejeu" isn't "rệu" (D79); a dropped key is Telex's real "oo" ("toxoong")
+    if (split) vn = AS_MISSING;
     //a capitalised word mid-sentence (D37): which capitalised reading real text uses
     if (_asCapMid && vn != AS_MISSING && _asPrevCount >= 1 && asCapitalisedOnly(KeyStates, _stateIndex)) {   //names need not be English words (Los, Las)
         int cv = asCapVote(raw);
@@ -1829,7 +1846,7 @@ static bool asShouldRestoreToEnglishCore(bool& literalOnly) {
         bool invalid = tempDisableKey;
         tempDisableKey = savedTemp;
         if (invalid) return true;
-        literalOnly = asHasLiteralWordShape(KeyStates, _stateIndex, true);
+        literalOnly = split || asHasLiteralWordShape(KeyStates, _stateIndex, true);
         return literalOnly;
     }
 #else
@@ -2066,6 +2083,7 @@ bool vAutoSwitchCheckEnglishWord(const Uint32* keys, const int& count,
     int resultCount;
     Uint32 states[MAX_BUFF];   //the engine's own form of the result, for Backspace after the switch
     int vn = asReplay(keys, count, result, resultCount, NULL, states);
+    if (vn < AS_SPLIT_VN && asToneSplitsDouble(keys, count)) vn = AS_MISSING;   //"rejeu" isn't "rệu" (D79)
     //word pairs (D30): "cho con bus" -> bú, "the bus" stays
     int pairVote = 0;
     if ((_asBigramWeight > 0 || _asTrigrams) && en != AS_MISSING && vn != AS_MISSING && previousN >= 1 && previousCounts[0] >= 1) {

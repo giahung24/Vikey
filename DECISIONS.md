@@ -5,6 +5,23 @@ Each entry records what was asked, what was decided, and its status. Newest firs
 
 Status values: **Shipped** (in a build Tony has), **Agreed** (decided, not built yet), **Rejected**.
 
+## 79. The tone key between the two keys of â ê ô: "rejeu" stays "rejeu"
+
+**Status:** Built (2026-12-23, this fork).
+
+**User story.** As someone who writes French, I type "supprimer le rejeu" and get "supprimer le rệu". Nobody types "rệu" that way: it's "reeuj" or "reuej", with the tone after the vowel.
+
+**Decision.** When the tone key sits between the two keys of â, ê or ô (r-e-j-e-u), the word is Vietnamese only if it is a common one (`AS_SPLIT_VN`, 4). Otherwise it stays as typed, in both modes. A word that isn't in the Vietnamese or English list stays as typed too.
+
+- "rejeu", "rejet", "serez", "sexe", "vexer" stay. "reeuj", "reuej", "reetj" still give "rệu", "rệt".
+- "viejet", "nhasat", "mojot" still give "việt", "nhất", "một": some people do type that way, and the words are common.
+
+**Measured** (50,000 most used words of each language, one word at a time). French words with this pattern that came out changed: 50 before, 23 after in Vietnamese mode; 19 before, 10 after in English mode. English: 51 to 24, 22 to 17. No word got worse. Vietnamese typed in the usual orders: unchanged. Typed in the split order: 0.35% of uses no longer convert ("nốc", "sồi").
+
+**Not covered.** "these", "toro" (English list or common syllables), and French words without this pattern ("est", "mais"): those need a French word list.
+
+---
+
 ## 78. Vikey types on French and other Latin keyboards (Windows)
 
 **Status:** Built (2026-12-23, this fork). Not tried on a real AZERTY keyboard yet.
