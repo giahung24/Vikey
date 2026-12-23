@@ -10,6 +10,7 @@
 #include "Emoji.h"
 #include "CrashReporter.h"
 #include "Later.h"
+#include "Kit.h"
 #include <mutex>
 #include <wtsapi32.h>
 #include "../../Engine/Vietnamese.h"
@@ -32,27 +33,14 @@ enum { ID_VIET = 100, ID_ENG, ID_SETTINGS, ID_AUTOSWITCH, ID_LOGTOGGLE, ID_LOG, 
 static HWND _hwnd; static NOTIFYICONDATAW _nid = {};
 static HICON _iconV, _iconE;
 
-/// Draws the menu-bar glyph: a rounded square with a V or E cut out, like the macOS icon.
-static HICON makeIcon(wchar_t letter, bool dark) {
-    const int S = 32;
-    HDC dc = CreateCompatibleDC(nullptr);
-    BITMAPINFO bi = {}; bi.bmiHeader.biSize = sizeof(bi.bmiHeader); bi.bmiHeader.biWidth = S; bi.bmiHeader.biHeight = -S; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32;
-    void* bits = nullptr; HBITMAP color = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
-    HGDIOBJ old = SelectObject(dc, color);
-    DWORD* px = (DWORD*)bits; for (int i = 0; i < S * S; i++) px[i] = 0;
-    COLORREF fg = dark ? RGB(255, 255, 255) : RGB(0, 0, 0);
-    HBRUSH b = CreateSolidBrush(fg); HPEN p = CreatePen(PS_NULL, 0, 0);
-    SelectObject(dc, b); SelectObject(dc, p);
-    RoundRect(dc, 2, 3, S - 2, S - 3, 10, 10);
-    HFONT f = CreateFontW(-22, 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
-    SelectObject(dc, f); SetBkMode(dc, TRANSPARENT); SetTextColor(dc, RGB(1, 2, 3));
-    RECT r = {0, 1, S, S}; DrawTextW(dc, &letter, 1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-    // punch the letter out: pixels drawn in the marker color become transparent; the rest opaque
-    for (int i = 0; i < S * S; i++) { DWORD c = px[i] & 0xFFFFFF; if (c == 0x030201) px[i] = 0; else if (c != 0) px[i] |= 0xFF000000; else px[i] = 0; }
-    SelectObject(dc, old); DeleteObject(f); DeleteObject(b); DeleteObject(p); DeleteDC(dc);
-    HBITMAP mask = CreateBitmap(S, S, 1, 1, nullptr);
-    ICONINFO ii = {TRUE, 0, 0, mask, color}; HICON h = CreateIconIndirect(&ii);
-    DeleteObject(mask); DeleteObject(color); return h;
+static void updateTray(int lang);
+static bool darkTaskbar();
+/// The tray's V and E, drawn at the taskbar's size and scale (D84). Made again when the taskbar's theme or scale changes.
+static void makeIcons() {
+    bool dark = darkTaskbar(); int px = vikey::kit::trayIconSize();
+    HICON oldV = _iconV, oldE = _iconE;
+    _iconV = vikey::kit::trayIcon(L'V', px, dark); _iconE = vikey::kit::trayIcon(L'E', px, dark);
+    if (oldV) { updateTray(vikey::core::language()); vikey::later::finish(1000); DestroyIcon(oldV); DestroyIcon(oldE); }   // the tray has the new ones before the old go
 }
 static bool darkTaskbar() {
     HKEY h; DWORD v = 1, s = sizeof(v);
@@ -105,7 +93,7 @@ static void showMenu() {
 }
 static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     using namespace vikey;
-    if (WM_TASKBARCREATED && msg == WM_TASKBARCREATED) { Shell_NotifyIconW(NIM_ADD, &_nid); return 0; }   // put the icon back (_nid has the current one)
+    if (WM_TASKBARCREATED && msg == WM_TASKBARCREATED) { makeIcons(); Shell_NotifyIconW(NIM_ADD, &_nid); return 0; }   // put the icon back, made for the taskbar there is now
     switch (msg) {
     case WM_TRAY:
         if (LOWORD(lp) == WM_LBUTTONUP) ui::showSettings(GetModuleHandleW(nullptr), false);
@@ -132,9 +120,10 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_WTSSESSION_CHANGE: if (wp == WTS_SESSION_UNLOCK || wp == WTS_CONSOLE_CONNECT || wp == WTS_REMOTE_CONNECT) core::reinstallHooks(); return 0;
     case WM_POWERBROADCAST: if (wp == PBT_APMRESUMEAUTOMATIC) core::reinstallHooks(); return TRUE;
     case site::WM_SITE: { HWND w; std::wstring host = site::lastHost(&w); if (w == GetForegroundWindow()) core::onSiteChanged(host); return 0; }
-    case WM_SETTINGCHANGE: {
-        if (!lp || wcscmp((LPCWSTR)lp, L"ImmersiveColorSet") != 0) return 0;   // a theme change: every other setting broadcast is ignored
-        bool dark = darkTaskbar(); HICON oldV = _iconV, oldE = _iconE; _iconV = makeIcon(L'V', dark); _iconE = makeIcon(L'E', dark); updateTray(core::language()); DestroyIcon(oldV); DestroyIcon(oldE); return 0; }
+    case WM_SETTINGCHANGE:   // a theme change (the taskbar's colour) or the screen's scale
+        if (lp && (!wcscmp((LPCWSTR)lp, L"ImmersiveColorSet") || !wcscmp((LPCWSTR)lp, L"WindowMetrics"))) makeIcons();
+        return 0;
+    case WM_DPICHANGED: case WM_DISPLAYCHANGE: makeIcons(); return 0;
     case WM_DESTROY: WTSUnRegisterSessionNotification(h); core::stop(); Shell_NotifyIconW(NIM_DELETE, &_nid); PostQuitMessage(0); return 0;
     }
     return DefWindowProcW(h, msg, wp, lp);
@@ -157,7 +146,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     // hidden top-level, not HWND_MESSAGE: a message-only window gets no broadcasts (TaskbarCreated, WM_SETTINGCHANGE);
     // WS_EX_TOOLWINDOW keeps it out of the taskbar and Alt+Tab
     _hwnd = CreateWindowExW(WS_EX_TOOLWINDOW, L"VikeyTray", L"Vikey", 0, 0, 0, 0, 0, nullptr, nullptr, inst, nullptr);
-    bool dark = darkTaskbar(); _iconV = makeIcon(L'V', dark); _iconE = makeIcon(L'E', dark);
+    vikey::kit::allowDarkMenus();   // the tray menu in dark when Windows is (D84)
+    makeIcons();
     _nid.cbSize = sizeof(_nid); _nid.hWnd = _hwnd; _nid.uID = 1; _nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP; _nid.uCallbackMessage = WM_TRAY; _nid.hIcon = _iconV;
     wcscpy_s(_nid.szTip, L"Vikey");
     Shell_NotifyIconW(NIM_ADD, &_nid);

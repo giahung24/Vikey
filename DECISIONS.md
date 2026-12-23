@@ -5,6 +5,25 @@ Each entry records what was asked, what was decided, and its status. Newest firs
 
 Status values: **Shipped** (in a build Tony has), **Agreed** (decided, not built yet), **Rejected**.
 
+## 84. Windows 11's look: PixelPier's layout, sharp on every screen
+
+**Status:** Built (2026-12-23, this fork, Windows only). Replaces the macOS-style windows on Windows (GDI+ and child controls).
+
+**User story.** As someone with two screens at different scales, I want Vikey's windows to look like Windows 11's own, and to stay readable on both: the text was small on the main screen and cut off on the other.
+
+**Problem.** Vikey asks Windows for per-monitor scaling, then drew everything in fixed pixels: at 150% the window and its text were two thirds of their size, and moved to a screen with another scale the window was resized by Windows but not its content. The tray's V and E were drawn once at 32 px and shrunk by Windows, off centre.
+
+**Decision.**
+
+- **One way to draw** (`Kit.cpp`): every window is painted whole with Direct2D and DirectWrite in device-independent pixels, and drawn again at the new scale when it moves to another screen. No child windows: GDI text would show the Mica through. The text boxes are drawn too (caret, selection, clipboard, Vikey's own typing in them).
+- **Windows 11's look, as PixelPier's Settings**: Mica behind the window, light or dark as Windows' apps are, Windows' accent colour; a sidebar of the five pages with their icons, a page title, then each setting on its own card with what it does written under its name (no more (?) tips); Windows' switches with Bật/Tắt, segmented choices instead of drop-down lists, shortcuts as key caps. The language switch is at the foot of the sidebar. Windows 10 gets the same without Mica.
+- The guide, About, the acknowledgements and the typing log are drawn the same way. Windows' own menus (tray, "Thêm ứng dụng") follow dark mode.
+- **The tray icon** is drawn for the taskbar's size and scale (16 px at 100%, 24 at 150%), the letter's own outline cut out of the square and centred on its ink, its edges on whole pixels. Made again when the taskbar's theme or scale changes.
+
+**Not covered.** Screen readers don't see the controls (they aren't Windows controls any more), and there is no IME in the text boxes (Vikey itself types Vietnamese in them).
+
+---
+
 ## 83. A key never waits for Windows, and the keyboard comes back by itself
 
 **Status:** Built (2026-12-23, this fork, Windows only).
