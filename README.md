@@ -1,94 +1,95 @@
 <div align="center">
 
-# Vikey for Windows — giahung24's build
+# Vikey cho Windows — bản của giahung24
 
-**Telex typing for Windows that tells Vietnamese, English and French apart as you type.**
+**Gõ Telex trên Windows, tự nhận ra bạn đang gõ tiếng Việt, tiếng Anh hay tiếng Pháp.**
 
-[![Latest release](https://img.shields.io/github/v/release/giahung24/Vikey)](https://github.com/giahung24/Vikey/releases/latest)
-[![Licence: GPL-3.0](https://img.shields.io/badge/licence-GPL--3.0-blue)](LICENSE)
-![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)
-[![Based on Vikey](https://img.shields.io/badge/based%20on-Vikey%201.0.34-555)](https://github.com/tonyminibot/Vikey)
+[![Bản mới nhất](https://img.shields.io/github/v/release/giahung24/Vikey?label=b%E1%BA%A3n%20m%E1%BB%9Bi%20nh%E1%BA%A5t)](https://github.com/giahung24/Vikey/releases/latest)
+[![Giấy phép GPL-3.0](https://img.shields.io/badge/gi%E1%BA%A5y%20ph%C3%A9p-GPL--3.0-blue)](LICENSE)
+![Windows 10 và 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)
+[![Dựa trên Vikey](https://img.shields.io/badge/d%E1%BB%B1a%20tr%C3%AAn-Vikey%201.0.34-555)](https://github.com/tonyminibot/Vikey)
 
-### [⬇ Download the latest release](https://github.com/giahung24/Vikey/releases/latest)
+### [⬇ Tải bản mới nhất](https://github.com/giahung24/Vikey/releases/latest)
+
+**Tiếng Việt** · [English](README.en.md)
 
 </div>
 
-This is a fork of [Vikey](https://github.com/tonyminibot/Vikey) by [Tony Dinh](https://tonydinh.com), itself based on
-[OpenKey](https://github.com/tuyenvm/OpenKey) by Tuyen Mai. Vikey lets you type Telex all day without pressing the
-switch key: type an English word in Vietnamese mode and it stays English, type `treen` and you get `trên`.
+Đây là bản sửa từ [Vikey](https://github.com/tonyminibot/Vikey) của [Tony Dinh](https://tonydinh.com). Vikey lại dựa trên
+[OpenKey](https://github.com/tuyenvm/OpenKey) của Tuyen Mai. Với Vikey, bạn gõ Telex cả ngày mà gần như không phải
+bấm phím chuyển: đang ở tiếng Việt mà gõ một từ tiếng Anh thì từ đó giữ nguyên, gõ `treen` thì ra `trên`.
 
-This build is for people who type on Windows at work, in Vietnamese, English **and French**, often on a French
-keyboard. Only the Windows app is maintained here; the macOS, iOS, Android and Linux code is upstream's.
+Bản này dành cho người gõ trên Windows ở chỗ làm, bằng tiếng Việt, tiếng Anh **và tiếng Pháp**, nhiều khi trên bàn
+phím kiểu Pháp. Ở đây chỉ có bản Windows được sửa và bảo trì. Mã cho macOS, iOS, Android và Linux vẫn là của bản gốc.
 
-## What's different from Vikey
+## Khác gì so với Vikey
 
-| | Vikey 1.0.34 | This build |
+| | Vikey 1.0.34 | Bản này |
 |---|---|---|
-| **Keyboard layout** | English or Vietnamese layouts only | Any Windows layout, AZERTY included: `é`, `è`, `ç`, `à` and the punctuation come out as the keyboard says ([D78](DECISIONS.md)) |
-| **French** | `est`, `dans`, `mais` become `ét`, `dán`, `mái` | French words stay French, also mixed with Vietnamese and English. On held-out French text, wrong words fell from 4.6% to 0.2% ([D81](DECISIONS.md)) |
-| **Tone keys** | `rejeu` becomes `rệu` | A tone key must follow its vowel: `rejeu` stays, `reeuj` gives `rệu` ([D79](DECISIONS.md)) |
-| **Your own words** | — | "Từ giữ nguyên": names and jargon that always stay as typed (`Pessac`, `taf`). `ESUS` and `Asus` stay too ([D82](DECISIONS.md)) |
-| **Network** | Checks for updates, can send crash reports | **Never connects anywhere.** No key is ever written to disk; per-site memory is off by default; DLLs load from System32 only ([D80](DECISIONS.md)) |
-| **Reliability** | — | Nothing slow runs while a key waits, and the keyboard hook comes back by itself if Windows drops it (after sleep, unlock…) ([D83](DECISIONS.md)) |
-| **Look** | macOS-style windows in fixed pixels | Windows 11's own look (Mica, light or dark, your accent colour), sharp at every screen scale; a tray icon drawn for your taskbar ([D84](DECISIONS.md)) |
+| **Bàn phím** | Chỉ chạy với bàn phím tiếng Anh hoặc tiếng Việt | Mọi kiểu bàn phím của Windows, kể cả AZERTY: `é`, `è`, `ç`, `à` và dấu câu ra đúng như trên bàn phím ([D78](DECISIONS.md)) |
+| **Tiếng Pháp** | `est`, `dans`, `mais` thành `ét`, `dán`, `mái` | Từ tiếng Pháp giữ nguyên, kể cả khi gõ lẫn với tiếng Việt và tiếng Anh. Trên văn bản tiếng Pháp chưa dùng để chỉnh, tỉ lệ từ sai giảm từ 4,6% còn 0,2% ([D81](DECISIONS.md)) |
+| **Phím dấu** | `rejeu` thành `rệu` | Phím dấu phải đi sau nguyên âm của nó: `rejeu` giữ nguyên, `reeuj` ra `rệu` ([D79](DECISIONS.md)) |
+| **Từ của bạn** | — | "Từ giữ nguyên": tên riêng, từ chuyên môn luôn để đúng như bạn gõ (`Pessac`, `taf`). `ESUS`, `Asus` cũng giữ nguyên ([D82](DECISIONS.md)) |
+| **Mạng** | Tự kiểm tra bản mới, có thể gửi báo cáo lỗi | **Không kết nối đi đâu cả.** Không bao giờ ghi phím bạn gõ xuống máy; "Nhớ theo trang web" tắt sẵn; chỉ nạp thư viện (DLL) từ thư mục hệ thống ([D80](DECISIONS.md)) |
+| **Độ ổn định** | — | Không việc chậm nào chạy trong lúc một phím đang chờ; Windows ngắt bộ bắt phím (sau khi ngủ, mở khoá…) thì Vikey tự bật lại ([D83](DECISIONS.md)) |
+| **Giao diện** | Kiểu macOS, vẽ theo pixel cố định | Kiểu Windows 11 (nền Mica, sáng hay tối theo Windows, màu nhấn của bạn), sắc nét ở mọi tỉ lệ màn hình; icon khay vẽ đúng cỡ thanh tác vụ ([D84](DECISIONS.md)) |
 
-Vietnamese and mixed Vietnamese/English typing is measured on the same test sets as upstream and is unchanged.
+Gõ tiếng Việt, và tiếng Việt lẫn tiếng Anh, được đo trên cùng bộ dữ liệu với bản gốc và không kém đi.
 
-## Get it
+## Tải về
 
-From the [latest release](https://github.com/giahung24/Vikey/releases/latest):
+Ở [bản mới nhất](https://github.com/giahung24/Vikey/releases/latest):
 
-- `Vikey-<version>-x64-Setup.exe` — installs for your account only, **no administrator rights needed** (fine on a work PC).
-- `Vikey-<version>-x64-portable.zip` — just `Vikey.exe`, nothing installed.
-- `arm64` versions of both for Windows on ARM.
+- `Vikey-<phiên bản>-x64-Setup.exe`: cài cho riêng tài khoản của bạn, **không cần quyền quản trị** (dùng được trên máy công ty).
+- `Vikey-<phiên bản>-x64-portable.zip`: chỉ có `Vikey.exe`, không cài gì cả.
+- Bản `arm64` của cả hai cho máy Windows chạy chip ARM.
 
-The files are not code-signed, so Windows SmartScreen may warn the first time: choose **More info → Run anyway**.
-Some browsers also hold back `.exe` downloads; keep the file, or take the zip.
+Các file chưa được ký số, nên lần đầu SmartScreen của Windows có thể cảnh báo: chọn **More info → Run anyway**.
+Một số trình duyệt cũng chặn file `.exe` tải về; khi đó bạn giữ lại file, hoặc tải bản zip.
 
-There is no automatic update: new versions are published here, on the releases page.
+Vikey không tự cập nhật: bản mới được đăng ở trang release của repo này.
 
-## Using it
+## Cách dùng
 
-- Vikey lives in the tray, bottom right. **V** means Vietnamese, **E** English. Click it for the settings, right-click for the menu.
-- Switch by hand with **Alt+Z** (change it in Chung → Phím chuyển Anh/Việt). Auto switch does most of it for you.
-- Telex: `aa` â, `aw` ă, `ee` ê, `oo` ô, `ow` ơ, `uw` ư, `dd` đ; tones `s` `f` `r` `x` `j`, `z` removes the tone. Type the tone key after the vowel.
-- Apps where Vikey should stay out of the way (remote desktops…) go in Loại trừ.
+- Vikey nằm ở khay hệ thống, góc dưới bên phải. **V** là tiếng Việt, **E** là tiếng Anh. Bấm vào để mở cài đặt, bấm chuột phải để mở menu.
+- Chuyển tay bằng **Alt+Z** (đổi ở Chung → Phím chuyển Anh/Việt). Phần lớn thời gian Vikey tự chuyển cho bạn.
+- Telex: `aa` â, `aw` ă, `ee` ê, `oo` ô, `ow` ơ, `uw` ư, `dd` đ; dấu `s` `f` `r` `x` `j`, `z` xoá dấu. Gõ phím dấu sau nguyên âm.
+- Ứng dụng nào Vikey nên để yên (điều khiển máy từ xa…) thì thêm vào mục Loại trừ.
 
 ## Build
 
-Pushing to `main` builds the app on GitHub Actions (`.github/workflows/windows.yml`, run it by hand from the
-Actions tab): every check runs first, then `Vikey.exe` for x64 and arm64 is attached to the run.
+Mỗi lần đẩy lên `main`, GitHub Actions build app (`.github/workflows/windows.yml`, cũng chạy tay được ở tab
+Actions): chạy hết các bài kiểm tra trước, rồi build `Vikey.exe` cho x64 và arm64 và gắn vào lần chạy đó.
 
-On a Windows PC with Visual Studio (C++), CMake and Ninja:
+Trên máy Windows có Visual Studio (C++), CMake và Ninja:
 
 ```powershell
 cmake -S Windows -B Windows/build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build Windows/build --target vikey
-pwsh Windows/check.ps1        # the engine's rules, golden snapshots, layouts, offline check
+pwsh Windows/check.ps1        # luật gõ, ảnh chụp chuẩn (golden), bàn phím, kiểm tra không kết nối mạng
 ```
 
-**A release**: change [`Windows/VERSION`](Windows/VERSION) and `.github/release-notes.md`, then push that commit to
-the `release` branch. GitHub Actions runs every check, builds x64 and arm64, and publishes the release `v<version>`
-with the installers and zips, using the workflow's own token (`.github/workflows/release.yml`). A version that is out
-already is left alone.
+**Ra bản mới**: sửa [`Windows/VERSION`](Windows/VERSION) và `.github/release-notes.md`, rồi đẩy commit đó lên nhánh
+`release`. GitHub Actions chạy hết các bài kiểm tra, build x64 và arm64, rồi đăng release `v<phiên bản>` kèm bản cài đặt
+và bản zip, bằng token riêng của workflow (`.github/workflows/release.yml`). Phiên bản nào đã phát hành rồi thì để yên.
 
-## How it decides
+## Vikey quyết định thế nào
 
-Every typing rule has tagged test cases, and typing whole corpora (Vietnamese, English, French, mixed) is locked by
-golden snapshots: a change that makes one word worse shows up. [DECISIONS.md](DECISIONS.md) explains every rule and
-why it exists, upstream's and this fork's (D78 onwards).
+Mỗi luật gõ đều có các ca kiểm tra gắn tên luật, và việc gõ nguyên các bộ văn bản (tiếng Việt, tiếng Anh, tiếng Pháp,
+gõ lẫn) được khoá bằng ảnh chụp chuẩn: thay đổi nào làm một từ tệ đi là lộ ra ngay. [DECISIONS.md](DECISIONS.md) giải
+thích từng luật và lý do, của bản gốc lẫn của bản này (từ D78 trở đi).
 
 ```sh
-Tools/autoswitch/check.sh     # on macOS or Linux
+Tools/autoswitch/check.sh     # trên macOS hoặc Linux
 ```
 
-## License and credits
+## Giấy phép và ghi nhận
 
-GPL-3.0, like Vikey and OpenKey. See [LICENSE](LICENSE).
+GPL-3.0, như Vikey và OpenKey. Xem [LICENSE](LICENSE).
 
-- [Vikey](https://github.com/tonyminibot/Vikey) by Tony Dinh — the app and its engine.
-- [OpenKey](https://github.com/tuyenvm/OpenKey) by Tuyen Mai — the Telex engine Vikey grew from.
-- French words: [FrequencyWords](https://github.com/hermitdave/FrequencyWords) and [UD French GSD](https://github.com/UniversalDependencies/UD_French-GSD) (CC BY-SA 4.0), checked against Grammalecte's dictionary (MPL 2.0).
-- The other word lists and test sets are listed in the app, Giới thiệu → Ghi nhận.
+- [Vikey](https://github.com/tonyminibot/Vikey) của Tony Dinh: ứng dụng và bộ máy gõ.
+- [OpenKey](https://github.com/tuyenvm/OpenKey) của Tuyen Mai: bộ gõ Telex mà Vikey phát triển từ đó.
+- Từ tiếng Pháp: [FrequencyWords](https://github.com/hermitdave/FrequencyWords) và [UD French GSD](https://github.com/UniversalDependencies/UD_French-GSD) (CC BY-SA 4.0), đối chiếu với từ điển của Grammalecte (MPL 2.0).
+- Các danh sách từ và bộ dữ liệu kiểm thử khác có trong app, ở Giới thiệu → Ghi nhận.
 
-This build is changed from Vikey 1.0.34 by giahung24; the changes are in this repository's history and in DECISIONS.md.
+Bản này do giahung24 sửa từ Vikey 1.0.34; các thay đổi nằm trong lịch sử của repo này và trong DECISIONS.md.
