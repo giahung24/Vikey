@@ -46,8 +46,8 @@
 "app_store_url": "https://apps.apple.com/app/id6827958793"
 },
 "android": {
-"version": "1.0.31",
-"download_url": "/downloads/Vikey-1.0.31.apk",
-"sha256": "523e25b6e659bab049de94e5792f2a2d75024dacd15aea4bbf4b04c1cd464eb9"
+"version": "1.0.34",
+"download_url": "https://github.com/tonyminibot/Vikey/releases/download/v1.0.34/Vikey-1.0.34.apk",
+"sha256": "bb2415b092b43f3b128113cccf38a36b44649fb5f5d7792822b112c148b05281"
 }
 }
