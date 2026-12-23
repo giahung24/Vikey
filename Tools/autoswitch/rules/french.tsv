@@ -1,0 +1,21 @@
+# French words (D81), run with VIKEY_FRENCH=1. Same columns as rules.tsv.
+D81	1	est 	est 	0	much more common than "ét"
+D81	1	sur 	sur 	0	"sủ" is hardly a word
+D81	1	pourrait 	pourrait 	0	both r's stay
+D81	1	aussi 	aussi 	0	both s's stay
+D81	1	je vais 	je vais 	0	French only
+D81	1	mais je suis 	mais je suis 	0	"mái" goes back once "je" shows the sentence is French
+D81	1	dans la maison 	dans la maison 	0	through a word both languages have ("la")
+D81	1	nos amis sont dans le train 	nos amis sont dans le train 	0	"nos" goes back with "amis"
+D81	1	c'est bon 	c'est bon 	0	after an apostrophe
+D81	1	mais l'an 	mais l'an 	0	"l'" is French
+D81	1	est-ce que 	est-ce que 	0	before a hyphen
+D81	1	1er 	1er 	0	ordinal
+D81	0	je vois nos amis 	je vois nos amis 	0	English mode, French around: "nos" stays
+D81	0	cos 	có 	1	English mode: Vietnamese still converts
+D81	1	mais nhaf 	mái nhà 	1	Vietnamese around: stays Vietnamese
+D81	1	mua cas 	mua cá 	1	as common in Vietnamese
+D81	1	car nhaf 	cả nhà 	1	more common in Vietnamese
+D81	1	nos noob 	nó noob 	0	an English word doesn't make "nó" French
+D81	0	con gais 	con gái 	1	"con" says nothing about French
+D81	0	boost 	boost 	0	English words are not touched

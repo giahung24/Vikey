@@ -5,6 +5,27 @@ Each entry records what was asked, what was decided, and its status. Newest firs
 
 Status values: **Shipped** (in a build Tony has), **Agreed** (decided, not built yet), **Rejected**.
 
+## 81. French words stay French: est, dans, mais
+
+**Status:** Built (2026-12-23, this fork). On by default on Windows ("Gõ lẫn tiếng Pháp"), off in the engine, so the other platforms and their locked tests don't change.
+
+**User story.** As someone who writes Vietnamese, French and English at work, I want French words without accents to stay as typed, without turning Vietnamese off.
+
+**Problem.** Vikey knew two languages. "est", "sur", "dans", "mais" are Telex for ét, sủ, dán, mái: about 1 French word in 20 came out wrong.
+
+**Decision.**
+
+- A French word list (24,296 words, `Engine/FrenchData.h`, `Tools/autoswitch/build_french.py`) with frequencies, only words a French spelling dictionary knows. Words missing from it go in `fr_extra.txt`.
+- A French word whose Vietnamese reading isn't a word stays. One that has a Vietnamese reading stays when French is 1,000 times more common (`AS_FR_SWITCH`, 30 points), **the context included**.
+- The context is a running score of the words before it: French-only words, letters like é and ç, and c' d' l' push it to French, Vietnamese words push it back. It fades word by word, counts half in a new sentence, and restarts in another app or after a click.
+- When a later word shows the sentence is French, the one or two ambiguous words just before it go back too: "mái je" becomes "mais je", "dán la maison" becomes "dans la maison". English words don't do that to a French word ("nó noob" stays).
+
+**Measured** on real sentences, typed through the Windows hook code on an AZERTY layout. Held out, never used for tuning: French (36,816 words) 4.64% wrong before, 0.19% after, starting in Vietnamese mode; 4.07% to 0.04% in English mode. Vietnamese (12,149 words): 0.12% both. Tuning set, Vietnamese with English inside (106,856 words): same number of wrong words.
+
+**Not covered.** A single French word inside a Vietnamese sentence, when it is also a common Vietnamese word ("dans", "sans"), and "Mais," alone at the start.
+
+---
+
 ## 80. This Windows app stays offline and keeps less
 
 **Status:** Built (2026-12-23, this fork, Windows only). Reverses D16 (auto update) and parts of D12 and D73 here.

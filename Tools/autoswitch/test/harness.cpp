@@ -134,6 +134,7 @@ int vTelexStyle __attribute__((weak)) = 0;
 int main(int argc, char** argv) {
     if (getenv("VIKEY_TEENCODE")) vTeencode = atoi(getenv("VIKEY_TEENCODE"));   // D53 experiments (on by default)
     if (getenv("VIKEY_TELEX_STYLE")) vTelexStyle = atoi(getenv("VIKEY_TELEX_STYLE"));   // D56: 1 / 2 = Simple Telex 1 / 2
+    if (const char* s = getenv("VIKEY_FRENCH")) vFrench = atoi(s);   // D81
     H = (vKeyHookState*)vKeyInit();
     if (getenv("VIKEY_AUTO_OFF")) { vAutoSwitchByTyping = 0; vRestoreIfWrongSpelling = 0; }   // a plain Telex input method, for comparison
     if (argc >= 2 && strcmp(argv[1], "lines") == 0) {
@@ -143,7 +144,7 @@ int main(int argc, char** argv) {
             char* tab = strchr(buf, '\t'); if (!tab) continue;
             buf[strcspn(buf, "\n")] = 0;
             screen.clear(); switches = 0; enCount = 0; enValid = true; prevN = 0; enAfterDouble = false; enNavOff = 0; startNewSession(); vAutoSwitchForget();
-            vLanguage = atoi(buf);
+            vFrenchContext = 0; vLanguage = atoi(buf);
             for (char* p = tab + 1; *p; p++) press(*p == '|' ? '\n' : *p);
             printf("%s\t%d\t%d\n", utf8(screen).c_str(), switches, vLanguage);
         }

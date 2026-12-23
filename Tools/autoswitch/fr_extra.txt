@@ -1,0 +1,3 @@
+# French words the subtitles don't have (work, IT). One per line; score 0. Then run build_french.py.
+rejeu
+rejeux

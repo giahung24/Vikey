@@ -310,7 +310,7 @@ void onForegroundChanged() {
     if (keepsContext(GetForegroundWindow())) return;
     queryFrontMostApp();
     _siteHost.clear();
-    ResetEnglishWord(true); _autoFixUndo.active = false;
+    ResetEnglishWord(true); _autoFixUndo.active = false; vFrenchContext = 0;
     TLEndWord("app"); _tlApp = _frontApp;
     // is it excluded now, and which auto switch setting applies (it can differ per app)
     UpdateFrontExcluded();
@@ -414,6 +414,7 @@ void reloadSettings() {
     vUseModernOrthography = prefs::getInt(L"ModernOrthography", 1);
     vTeencode = prefs::getInt(L"Teencode", 1);       // D53: zui zẻ, zậy, gòy, thík
     vTelexStyle = prefs::getInt(L"TelexStyle", 0);   // D56: Telex / Simple Telex 1 / 2
+    vFrench = prefs::getInt(L"French", 1);           // D81: est, dans, pourrait stay as typed
     vUseSmartSwitchKey = prefs::getInt(L"UseSmartSwitchKey", 1);
     LoadAutoSwitchPerApp();
     vAutoSwitchByTyping = AutoSwitchPaused() ? 0 : AutoSwitchForApp(_frontApp);
@@ -496,7 +497,7 @@ static bool checkHotKey(int hotKeyData, unsigned flags, bool checkKeyCode = true
 static void cancelModifierHotkey() { _lastFlag = 0; if (_flag & (F_SHIFT | F_CONTROL | F_ALT | F_WIN)) _modifierChordUsed = true; }
 static void switchLanguage(const char* via) {
     PauseAutoSwitchAfterManual();
-    _autoFixUndo.active = false;
+    _autoFixUndo.active = false; vFrenchContext = 0;
     ResetEnglishWord(true);
     vLanguage = vLanguage == 0 ? 1 : 0;
     TLManual(via, vLanguage);
@@ -666,9 +667,11 @@ static bool HandleEnglishKeyForAutoSwitch() {
 static bool BeginForeignWord(bool altGr) {
     bool fromStart = vLanguage == 0 ? _enCount == 0 && _enValid && !_enAfterDouble : true;
     // not with AltGr down: the Backspaces would arrive as Ctrl+Backspace and delete whole words
-    bool sent = !altGr && (vLanguage == 1 || _enAfterDouble) && vRestoreTypedKeys(_enKeys, _enCount);
+    const bool french = !(_typed.kind == Typed::Letter && _typed.ch == L'à');   // à is on "là" too (D81)
+    bool sent = !altGr && (vLanguage == 1 || _enAfterDouble) && vRestoreTypedKeys(_enKeys, _enCount, french);
     if (sent) { fromStart = false; SendEngineOutput(); }
     resetTyping(); StartEnglishWord(false);
+    vFrenchNote(french ? 15.0f : 5.0f);
     _foreignWord = true; _foreignLen = _typed.kind == Typed::Letter ? 1 : 0; _foreignFromStart = fromStart;
     return sent;
 }
@@ -798,6 +801,10 @@ static LRESULT CALLBACK keyboardHook(int nCode, WPARAM wParam, LPARAM lParam) {
     _autoFixUndo.active = keepUndo;
     if (_typed.kind == Typed::Letter) { if (vTypingLogEnabled) TLAppendChar(_typed.ch); }
     else if (_typed.kind != Typed::Dead) TLNoteKey(_keycode, _flag);
+    // a new sentence may be in the other language: the French context counts half (D81)
+    static bool sentenceEnded = false;
+    if (sentenceEnded && _keycode == KEY_SPACE) vFrenchContext *= 0.5f;
+    sentenceEnded = (_keycode == KEY_DOT && !(_flag & F_SHIFT)) || ((_keycode == KEY_1 || _keycode == KEY_SLASH) && (_flag & F_SHIFT)) || _keycode == KEY_RETURN || _keycode == KEY_ENTER;
 
     if (_foreignWord && ContinueForeignWord()) return CallNextHookEx(_kbHook, nCode, wParam, lParam);
     if (_typed.kind == Typed::Letter || _typed.kind == Typed::Dead)
@@ -831,7 +838,7 @@ static LRESULT CALLBACK mouseHook(int nCode, WPARAM wParam, LPARAM lParam) {
         cancelModifierHotkey();   // Ctrl+Shift-click: the modifiers were for the click, so releasing them isn't the Ctrl+Shift hotkey
         _hotkeyVk = 0; _emojiVk = 0;   // a missed key-up (focus change, lock screen) must not swallow the next Alt+Z
         if (excludedAppInFront()) return CallNextHookEx(_mouseHook, nCode, wParam, lParam);   // an excluded app: Vikey stays out
-        _autoFixUndo.active = false; _foreignWord = false; TLNoteClick();
+        _autoFixUndo.active = false; _foreignWord = false; vFrenchContext = 0; TLNoteClick();
         if (vLanguage == 0) ResetEnglishWord(true);
         else vKeyHandleEvent(vKeyEvent::Mouse, vKeyEventState::MouseDown, 0);
     }

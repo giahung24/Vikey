@@ -158,13 +158,23 @@ extern int vTelexStyle;
 bool vAutoSwitchFixDoubledKey(const Uint32* keys, const int& count);
 
 /**
+ * French words count as words too (D81): "est" stays "est", not "ét". Off by default; the Windows app turns it on.
+ * vFrenchContext: how French (> 0) or Vietnamese (< 0) the last words were; the app sets it to 0 when the text changes
+ * (another app, a click). vFrenchNote: adds a word the engine doesn't see ("été", typed on an AZERTY keyboard).
+ */
+extern int vFrench;
+extern float vFrenchContext;
+void vFrenchNote(const float& evidence);
+
+/**
  * Call when a letter Telex doesn't have (é, ç) or a dead key arrives inside a word: the word is in another language,
  * so it goes back to the keys typed ("ảp" + è -> "apr" + è). When what's on screen differs from the keys, fills the
  * hook state (code vRestore) and returns true. The caller sends the output and then calls startNewSession.
  * keys, count: in English mode, the letters typed since a doubled tone key switched to English ("dif" + é ->
  * "diff" + é); ignored in Vietnamese mode.
+ * french: the letter is a French one, so ambiguous words just before it go back too ("mái é" -> "mais é", D81).
  */
-bool vRestoreTypedKeys(const Uint32* keys, const int& count);
+bool vRestoreTypedKeys(const Uint32* keys, const int& count, const bool& french = false);
 
 /**
  * For touch keyboards (fat-finger model): how likely each next key is after these letters of the

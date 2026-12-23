@@ -13,6 +13,7 @@ $rc = 0
 if (-not $env:TMPDIR) { $env:TMPDIR = $env:TEMP }
 python "$root/Windows/Tests/offline_test.py"; if ($LASTEXITCODE) { Write-Host 'FAIL offline (D80)'; $rc = 1 }
 python "$as/rules/run_rules.py"; if ($LASTEXITCODE) { $rc = 1 }
+$env:VIKEY_FRENCH = '1'; python "$as/rules/run_rules.py" french.tsv; if ($LASTEXITCODE) { $rc = 1 }; Remove-Item Env:VIKEY_FRENCH
 $mode = if ($args.Count -gt 0) { $args[0] } else { 'check' }
 python "$as/rules/golden.py" $mode; if ($LASTEXITCODE) { $rc = 1 }
 $u = Join-Path $env:TMPDIR 'vikey_check_chat.units'

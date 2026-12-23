@@ -391,7 +391,7 @@ static void destroyChildren(HWND h) { std::vector<HWND> kids; for (HWND c = GetW
 // Emoji, Loại trừ) and the selected tab's settings in rounded groups. The window fits each tab and reopens on the last
 // one ("MainWindowTab"); taller than the screen (a long list of excluded apps), it stops at the screen's edge and the
 // page scrolls (#51).
-enum { C_SEG = 200, C_HOTKEY, C_BEEP, C_AUTO, C_PAUSE, C_SMART, C_SITE, C_MARK, C_SPELL, C_RESTORE, C_LOGIN, C_EMOJI, C_EMOJIKEY, C_STYLE,
+enum { C_SEG = 200, C_HOTKEY, C_BEEP, C_AUTO, C_PAUSE, C_SMART, C_SITE, C_FRENCH, C_MARK, C_SPELL, C_RESTORE, C_LOGIN, C_EMOJI, C_EMOJIKEY, C_STYLE,
        C_TEEN, C_TABS, C_EXCL_ADD, C_EXCL_DEFAULTS,
        L_REFRESH = 300, L_OPEN, L_CLEAR, A_LINK = 400, O_BACK = 500, O_NEXT, O_REC, O_BEEP, O_EMOJI, O_EMOJIKEY, O_EDIT = 520, C_EXCL_REMOVE = 600 };
 static const UINT WM_REBUILD = WM_APP + 20;
@@ -564,6 +564,7 @@ static void buildMain(bool keepScroll = true) {
     case 1:   // Tự chuyển
         beginGroup(nullptr);
         toggleRow(L"Tự chuyển Anh/Việt", L"Gõ một từ tiếng Anh khi đang ở tiếng Việt (hoặc ngược lại), Vikey tự sửa từ đó và chuyển chế độ. Bấm Xoá ngay sau đó để hoàn tác.", C_AUTO, prefs::getInt(L"AutoSwitchByTyping", 1) != 0);
+        toggleRow(L"Gõ lẫn tiếng Pháp", L"Giữ nguyên các từ tiếng Pháp không dấu như est, dans, mais, pourrait. Từ nào cũng có nghĩa trong tiếng Việt thì Vikey xem các từ bên cạnh.", C_FRENCH, prefs::getInt(L"French", 1) != 0);
         toggleRow(L"Tạm dừng 5 giây", L"Khi bạn tự bấm chuyển Anh/Việt, Vikey không tự chuyển trong 5 giây, để giữ đúng lựa chọn của bạn.", C_PAUSE, prefs::getInt(L"PauseAutoAfterManual", 1) != 0);
         toggleRow(L"Nhớ theo ứng dụng", L"Vikey nhớ bạn dùng tiếng Anh hay tiếng Việt ở mỗi ứng dụng và tự chuyển lại khi bạn quay về ứng dụng đó.", C_SMART, prefs::getInt(L"UseSmartSwitchKey", 1) != 0);
         toggleRow(L"Nhớ theo trang web", L"Trong Chrome, Edge, Brave, Vivaldi, Opera, Firefox: nhớ tiếng Anh hay tiếng Việt cho từng trang web. Vikey đọc địa chỉ tab đang mở và lưu tên trang trên máy bạn; tắt đi là xoá các tên đã lưu.", C_SITE, prefs::getInt(L"SmartSwitchPerSite", 0) != 0);
@@ -686,6 +687,7 @@ static LRESULT CALLBACK mainProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         case C_PAUSE: flag(L"PauseAutoAfterManual"); break;
         case C_SMART: flag(L"UseSmartSwitchKey"); break;
         case C_SITE: flag(L"SmartSwitchPerSite"); break;
+        case C_FRENCH: flag(L"French"); break;
         case C_STYLE: if (HIWORD(wp) == CBN_SELCHANGE) { prefs::setInt(L"TelexStyle", (int)SendMessageW(c, CB_GETCURSEL, 0, 0)); core::reloadSettings(); } break;
         case C_MARK: if (HIWORD(wp) == CBN_SELCHANGE) { prefs::setInt(L"ModernOrthography", SendMessageW(c, CB_GETCURSEL, 0, 0) == 0 ? 1 : 0); core::reloadSettings(); } break;
         case C_SPELL: flag(L"Spelling"); break;
@@ -960,6 +962,7 @@ static const Credit ACK_CODE[] = {
 };
 static const Credit ACK_WORDS[] = {
     {L"FrequencyWords (OpenSubtitles 2018)", L"Hermit Dave", L"CC BY-SA 4.0", L"https://github.com/hermitdave/FrequencyWords"},
+    {L"UD French GSD", L"Universal Dependencies", L"CC BY-SA 4.0", L"https://github.com/UniversalDependencies/UD_French-GSD"},
     {L"FineWeb-2 and FineWeb", L"Hugging Face", L"ODC-By 1.0", L"https://huggingface.co/datasets/HuggingFaceFW/fineweb-2"},
     {L"HPLT v2", L"High Performance Language Technologies", L"CC0", L"https://hplt-project.org"},
     {L"MADLAD-400", L"Google", L"ODC-By 1.0", L"https://huggingface.co/datasets/allenai/MADLAD-400"},
