@@ -9,8 +9,9 @@ from tap_type import type_text, sh, ime_top, layout, DENS
 CASES = os.path.join(os.path.dirname(__file__), "..", "..", "Windows", "Tests", "cases.tsv")
 # the engine decisions since the first parity pass, typed on the phone (Tools/autoswitch/rules/rules.tsv cases)
 ANDROID_CASES = os.path.join(os.path.dirname(__file__), "cases-android.tsv")
-# desktop-only keys in the shared cases (held modifiers, the numeric keypad, Home, Caps Lock): no phone key for them
-DESKTOP_ONLY = re.compile(r"\{(down|up):|\{num|\{add\}|\{home\}|\{caps\}")
+# desktop-only keys in the shared cases (held modifiers, the numeric keypad, Home, Caps Lock, arrows): no phone key for them;
+# {set:...} writes a Windows registry setting (excluded apps, auto switch per app, Telex style), which the phone doesn't read
+DESKTOP_ONLY = re.compile(r"\{(down|up):|\{num|\{add\}|\{home\}|\{caps\}|\{left\}|\{right\}|\{set:")
 FIELD_Y = None
 
 def field_text():

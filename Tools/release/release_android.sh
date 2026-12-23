@@ -30,12 +30,15 @@ for plat in ('windows','linux'):
         if isinstance(v,dict) and v.get('download_url','').startswith('/downloads/'): out.append(v['download_url'].split('/')[-1])
 print(' '.join(out))")
 for f in ${=OTHERS}; do [ -f "site/downloads/$f" ] || gh release download "v$VER" -R $REPO -p "$f" -D site/downloads --clobber || true; done
-cp "dist/android/$APK" site/downloads/
-python3 - "$VER" "$APK" <<'PY'
+# Cloudflare Pages takes files up to 25 MiB; the APK with the suggestion models (D75) is bigger, so it is
+# linked from the GitHub release instead of vikey.app/downloads
+URL="/downloads/$APK"
+if [ $(stat -f%z "dist/android/$APK") -gt 26214400 ]; then URL="https://github.com/$REPO/releases/download/v$VER/$APK"; else cp "dist/android/$APK" site/downloads/; fi
+python3 - "$VER" "$APK" "$URL" <<'PY'
 import json, hashlib, sys
-ver, apk = sys.argv[1:3]; p = "site/release.json"; rel = json.load(open(p))
+ver, apk, url = sys.argv[1:4]; p = "site/release.json"; rel = json.load(open(p))
 sha = hashlib.sha256(open(f"dist/android/{apk}", "rb").read()).hexdigest()
-rel["android"] = {"version": ver, "download_url": f"/downloads/{apk}", "sha256": sha}
+rel["android"] = {"version": ver, "download_url": url, "sha256": sha}
 json.dump(rel, open(p, "w"), indent=0); open(p, "a").write("\n")
 PY
 setopt null_glob; for old in site/downloads/Vikey-*.apk; do case "$old" in *"$VER"*) ;; *) rm "$old";; esac; done

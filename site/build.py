@@ -70,6 +70,7 @@ def release():
     p = os.path.join(ROOT, "release.json")
     return json.load(open(p)) if os.path.exists(p) else {}
 
+PLAY_URL = "https://play.google.com/store/apps/details?id=app.vikey"   # Vikey on Google Play (live since 1.0.31)
 PLATFORMS = ("macos", "windows", "linux", "ios", "android")
 PNAME = dict(macos="macOS", windows="Windows", linux="Linux", ios="iOS", android="Android")
 PREQ = {"vi": dict(macos="macOS 13 trở lên", windows="Windows 10 và 11", linux="Ubuntu, Debian, Fedora, Arch", ios="iPhone, iOS 17+", android="Điện thoại Android"),
@@ -108,7 +109,7 @@ def platform_cards(lang, dl):
                 arms = [f'<a href="{d[k]}" download>{n}</a>' for k, n in (("deb_arm", ".deb"), ("rpm_arm", ".rpm"), ("pacman_arm", "Arch")) if d.get(k)]
                 if arms: btn += '<span class="alt">ARM64: ' + " · ".join(arms) + "</span>"
             if p == "windows" and d.get("arm"): btn += f'<a class="alt" href="{d["arm"]}" download>{t["arm"]}</a>'
-            if p == "android": btn = f'<div class="two"><a class="btn dl" href="{d["url"]}" download>APK</a><a class="btn ghost soon" href="#android" data-notify="play" title="{t["notify"]}">{t["play"]}<small>{t["soon"]}</small></a></div>'
+            if p == "android": btn = f'<div class="two play"><a class="btn dl" href="{PLAY_URL}">{t["play"]}</a><a class="btn dl" href="{d["url"]}" download>APK</a></div>'
             badge = ""
             if p not in ("windows", "linux") or not (d.get("arm") or d.get("deb_arm")): btn += '<span class="alt none" aria-hidden="true">.</span>'
         else:
