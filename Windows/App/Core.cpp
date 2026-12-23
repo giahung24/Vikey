@@ -146,10 +146,10 @@ static void StartEnglishWord(bool valid) { _enCount = 0; _enValid = valid; _enAf
 static void ResetEnglishWord(bool valid) { _enAfterDouble = false; _undoneCount = 0; StartEnglishWord(valid); _enPrevN = 0; _enNavOffset = 0; _foreignWord = false; vAutoSwitchForget(); }   // also the D51 round trip: after a click or a switch → must not bring the old word back
 
 // ---- Typing log ------------------------------------------------------------------------
-int vTypingLogKeys = 0, vTypingLogEnabled = 0;   // keys of each word: opt-in, off by default (#15); the log itself is a debug feature, off
+int vTypingLogEnabled = 0;   // a debug feature, off. It counts words and records switches, never the keys typed (D80)
 static std::string _tlPending;
 static std::mutex _tlMutex;
-static wchar_t _tlWord[64]; static int _tlWordLen = 0; static int _tlWordLang = 1; static bool _tlWordTruncated = false;
+static int _tlWordLen = 0; static int _tlWordLang = 1; static bool _tlHasLetter = false;
 static bool _tlSinceAuto = false;
 static std::wstring _tlApp;
 
@@ -192,15 +192,6 @@ void clearTypingLog() {
     { std::lock_guard<std::mutex> g(_tlMutex); _tlPending.clear(); }
     std::wstring path = typingLogPath(); DeleteFileW(path.c_str()); DeleteFileW((path.substr(0, path.size() - 6) + L".1.jsonl").c_str());
 }
-static bool TLKeysAllowed() {
-    static const wchar_t* excluded[] = { // password managers and terminals (sudo/ssh passwords are typed in plain view of the hook)
-        L"1password.exe", L"bitwarden.exe", L"keepassxc.exe", L"keepass.exe", L"lastpass.exe", L"dashlane.exe", L"enpass.exe", L"nordpass.exe",
-        L"windowsterminal.exe", L"cmd.exe", L"powershell.exe", L"pwsh.exe", L"putty.exe", L"wezterm-gui.exe", L"alacritty.exe", L"conhost.exe", L"openconsole.exe", L"termius.exe" };
-    std::wstring app = _tlApp; std::transform(app.begin(), app.end(), app.begin(), ::towlower);
-    for (auto e : excluded) if (app == e) return false;
-    if (site::focusedIsPassword()) return false;   // like secure input on macOS: never the keys of a password field
-    return vTypingLogKeys != 0;
-}
 static void TLWrite(std::string fields) {
     if (!vTypingLogEnabled) return;
     std::string line = "{" + fields + ",\"t\":\"" + TLTime() + "\",\"app\":\"" + jsonEscape(utf8(_tlApp)) + "\"";
@@ -211,18 +202,11 @@ static void TLWrite(std::string fields) {
     if (flush) flushTypingLog();
 }
 static const char* TLLang(int lang) { return lang ? "vi" : "en"; }
-static void TLEndWord(const std::string& reason) {
-    if (_tlWordLen == 0) return;
-    bool hasLetter = false; for (int x = 0; x < _tlWordLen; x++) if (_tlWord[x] != 0x232B) { hasLetter = true; break; }
-    if (hasLetter) TLCount(_tlWordLang ? "words_vi" : "words_en");
-    if (hasLetter && TLKeysAllowed()) {
-        std::string f = std::string("\"e\":\"word\",\"lang\":\"") + TLLang(_tlWordLang) + "\",\"keys\":\"" + jsonEscape(utf8(std::wstring(_tlWord, _tlWordLen))) + "\",\"end\":\"" + jsonEscape(reason) + "\"";
-        if (_tlWordTruncated) f += ",\"truncated\":true";
-        TLWrite(f);
-    }
-    _tlWordLen = 0; _tlWordTruncated = false;
+static void TLEndWord(const std::string&) {
+    if (_tlWordLen > 0 && _tlHasLetter) TLCount(_tlWordLang ? "words_vi" : "words_en");
+    _tlWordLen = 0; _tlHasLetter = false;
 }
-static void TLAppendChar(wchar_t c) { if (_tlWordLen == 0) _tlWordLang = vLanguage; if (_tlWordLen < 64) _tlWord[_tlWordLen++] = c; else _tlWordTruncated = true; }
+static void TLAppendChar(wchar_t c) { if (_tlWordLen++ == 0) _tlWordLang = vLanguage; if (c != 0x232B) _tlHasLetter = true; }   // counted, not kept
 static std::string TLKeyName(Uint16 key, bool shift) {
     switch (key) { case KEY_SPACE: return "space"; case KEY_RETURN: case KEY_ENTER: return "enter"; case KEY_TAB: return "tab"; case KEY_ESC: return "esc";
                    case KEY_LEFT: case KEY_RIGHT: case KEY_UP: case KEY_DOWN: return "arrow"; }
@@ -419,6 +403,10 @@ void setAutoSwitchForFrontApp(bool on) {
     StartEnglishWord(false);   // the word being typed now wasn't followed from its start
 }
 
+/// "Nhớ theo trang web" off: the website names remembered while it was on go too (D80).
+static void forgetSitesWhenOff() {
+    if (!prefs::getInt(L"SmartSwitchPerSite", 0) && forgetSmartSwitchSites()) saveSmartSwitchKeyDataNow();
+}
 void reloadSettings() {
     vLanguage = prefs::getInt(L"InputMethod", 1) ? 1 : 0;
     vCheckSpelling = prefs::getInt(L"Spelling", 1); vSetCheckSpelling();
@@ -431,12 +419,12 @@ void reloadSettings() {
     vAutoSwitchByTyping = AutoSwitchPaused() ? 0 : AutoSwitchForApp(_frontApp);
     _excludedApps = excluded::exeNames();
     UpdateFrontExcluded();
-    vTypingLogKeys = prefs::getInt(L"TypingLogKeys", 0);
     vTypingLogEnabled = prefs::getInt(L"TypingLogEnabled", 0);
     int hotkey = prefs::getInt(L"SwitchKeyStatus", 0);
     vSwitchKeyStatus = hotkey ? hotkey : 0x7A000206;   // default Alt+Z (same bits as ⌥Z on macOS)
     vEmojiHotkey = prefs::getInt(L"EmojiPicker", 0) ? prefs::getInt(L"EmojiHotkey", 0) : 0;
     updateOtherInputLanguage();
+    forgetSitesWhenOff();
     if (_observer) _observer(vLanguage);
 }
 
@@ -858,6 +846,7 @@ bool start() {
     reloadSettings();
     std::vector<BYTE> data = prefs::getBinary(L"smartSwitchKey");
     initSmartSwitchKey(data.data(), (int)data.size());
+    forgetSitesWhenOff();
     queryFrontMostApp(); _tlApp = _frontApp;
     UpdateFrontExcluded(); vAutoSwitchByTyping = AutoSwitchForApp(_frontApp);   // so the excluded-app check is right from the first key
     HINSTANCE inst = GetModuleHandleW(nullptr);

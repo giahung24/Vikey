@@ -5,6 +5,21 @@ Each entry records what was asked, what was decided, and its status. Newest firs
 
 Status values: **Shipped** (in a build Tony has), **Agreed** (decided, not built yet), **Rejected**.
 
+## 80. This Windows app stays offline and keeps less
+
+**Status:** Built (2026-12-23, this fork, Windows only). Reverses D16 (auto update) and parts of D12 and D73 here.
+
+**User story.** As someone typing on a work PC, I want a keyboard that never connects anywhere, so nobody else's update or server can touch what I type.
+
+**Decision.**
+
+- **No network.** Auto update, "Kiểm tra cập nhật", crash report upload and "Gửi góp ý" are gone, with WinHTTP and the signature library. New versions come from this fork's GitHub Actions, by hand. A crash still leaves a text report on the PC, without typed text.
+- **No key log.** The debug log counts words and records language switches. It can't record keys any more.
+- **Per-site memory is off by default.** When it's off, Vikey doesn't read the browser and forgets the site names it had saved.
+- **DLLs come from System32 only**, never from the folder Vikey.exe runs in (`/DEPENDENTLOADFLAG`, `SetDefaultDllDirectories`). Control Flow Guard is on.
+
+---
+
 ## 79. The tone key between the two keys of â ê ô: "rejeu" stays "rejeu"
 
 **Status:** Built (2026-12-23, this fork).

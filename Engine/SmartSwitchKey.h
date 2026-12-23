@@ -35,4 +35,9 @@ int getAppInputMethodStatus(const string& bundleId, const int& currentInputMetho
  */
 void setAppInputMethodStatus(const string& bundleId, const int& language);
 
+/**
+ * Forgets every website ("app|host" entries); apps stay. True when there were any.
+ */
+bool forgetSmartSwitchSites();
+
 #endif /* SmartSwitchKey_h */

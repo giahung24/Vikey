@@ -391,7 +391,7 @@ static void destroyChildren(HWND h) { std::vector<HWND> kids; for (HWND c = GetW
 // Emoji, Loại trừ) and the selected tab's settings in rounded groups. The window fits each tab and reopens on the last
 // one ("MainWindowTab"); taller than the screen (a long list of excluded apps), it stops at the screen's edge and the
 // page scrolls (#51).
-enum { C_SEG = 200, C_HOTKEY, C_BEEP, C_AUTO, C_PAUSE, C_SMART, C_SITE, C_MARK, C_SPELL, C_RESTORE, C_LOGIN, C_UPDATE, C_LOGKEYS, C_EMOJI, C_EMOJIKEY, C_FEEDBACK, C_STYLE,
+enum { C_SEG = 200, C_HOTKEY, C_BEEP, C_AUTO, C_PAUSE, C_SMART, C_SITE, C_MARK, C_SPELL, C_RESTORE, C_LOGIN, C_EMOJI, C_EMOJIKEY, C_STYLE,
        C_TEEN, C_TABS, C_EXCL_ADD, C_EXCL_DEFAULTS,
        L_REFRESH = 300, L_OPEN, L_CLEAR, A_LINK = 400, O_BACK = 500, O_NEXT, O_REC, O_BEEP, O_EMOJI, O_EMOJIKEY, O_EDIT = 520, C_EXCL_REMOVE = 600 };
 static const UINT WM_REBUILD = WM_APP + 20;
@@ -566,7 +566,7 @@ static void buildMain(bool keepScroll = true) {
         toggleRow(L"Tự chuyển Anh/Việt", L"Gõ một từ tiếng Anh khi đang ở tiếng Việt (hoặc ngược lại), Vikey tự sửa từ đó và chuyển chế độ. Bấm Xoá ngay sau đó để hoàn tác.", C_AUTO, prefs::getInt(L"AutoSwitchByTyping", 1) != 0);
         toggleRow(L"Tạm dừng 5 giây", L"Khi bạn tự bấm chuyển Anh/Việt, Vikey không tự chuyển trong 5 giây, để giữ đúng lựa chọn của bạn.", C_PAUSE, prefs::getInt(L"PauseAutoAfterManual", 1) != 0);
         toggleRow(L"Nhớ theo ứng dụng", L"Vikey nhớ bạn dùng tiếng Anh hay tiếng Việt ở mỗi ứng dụng và tự chuyển lại khi bạn quay về ứng dụng đó.", C_SMART, prefs::getInt(L"UseSmartSwitchKey", 1) != 0);
-        toggleRow(L"Nhớ theo trang web", L"Trong Chrome, Edge, Brave, Vivaldi, Opera, Firefox: nhớ tiếng Anh hay tiếng Việt cho từng trang web. Chỉ đọc địa chỉ tab đang mở, ngay trên máy bạn.", C_SITE, prefs::getInt(L"SmartSwitchPerSite", 1) != 0);
+        toggleRow(L"Nhớ theo trang web", L"Trong Chrome, Edge, Brave, Vivaldi, Opera, Firefox: nhớ tiếng Anh hay tiếng Việt cho từng trang web. Vikey đọc địa chỉ tab đang mở và lưu tên trang trên máy bạn; tắt đi là xoá các tên đã lưu.", C_SITE, prefs::getInt(L"SmartSwitchPerSite", 0) != 0);
         endGroup();
         break;
     case 2:   // Gõ tiếng Việt
@@ -598,9 +598,6 @@ static void buildMain(bool keepScroll = true) {
         endGroup();
         beginGroup(nullptr);
         toggleRow(L"Mở Vikey khi đăng nhập", L"Tự mở Vikey mỗi khi bạn đăng nhập vào Windows.", C_LOGIN, prefs::launchAtLogin());
-        toggleRow(L"Tự động cập nhật", L"Mỗi ngày Vikey kiểm tra bản mới trên vikey.app, tự tải về và cài khi bạn thoát Vikey hoặc tắt máy.", C_UPDATE, prefs::getInt(L"AutoUpdate", 1) != 0);
-        { HWND fb = row(L"Góp ý", L"Báo lỗi hoặc góp ý cho Vikey: mở trang vikey.app/feedback trong trình duyệt.", L"VikeyButton", C_FEEDBACK, 120, 26, WS_TABSTOP);
-          SetWindowTextW(fb, L"Gửi góp ý…"); setBg(fb, GROUP); }
         endGroup();
         break;
     }
@@ -699,8 +696,6 @@ static LRESULT CALLBACK mainProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             if (on && sameKeys(prefs::getInt(L"EmojiHotkey", 0), currentHotkey())) prefs::setInt(L"EmojiHotkey", 0);   // a collision left from before: record it again
             prefs::setInt(L"EmojiPicker", on); core::reloadSettings(); emoji::settingsChanged(); afterHotkeyChange(); break; }
         case C_LOGIN: prefs::setLaunchAtLogin(toggleOn(c)); setToggle(c, prefs::launchAtLogin()); break;
-        case C_UPDATE: prefs::setInt(L"AutoUpdate", toggleOn(c)); break;
-        case C_FEEDBACK: ShellExecuteW(nullptr, L"open", L"https://vikey.app/feedback?platform=windows&v=" VIKEY_VERSION_W, nullptr, nullptr, SW_SHOWNORMAL); break;
         case C_EXCL_ADD: findRunningApps(); break;
         case C_EXCL_DEFAULTS: excluded::resetToDefaults(); excludedChanged(); break;
         }
@@ -961,7 +956,6 @@ static void afterHotkeyChange() {
 struct Credit { const wchar_t* name; const wchar_t* by; const wchar_t* license; const wchar_t* url; };
 static const Credit ACK_CODE[] = {
     {L"OpenKey", L"Tuyen Mai", L"GPL-3.0", L"https://github.com/tuyenvm/OpenKey"},
-    {L"TweetNaCl", L"Daniel J. Bernstein et al.", L"public domain", L"https://tweetnacl.cr.yp.to"},
     {L"Inno Setup", L"Jordan Russell, Martijn Laan", L"Inno Setup License", L"https://jrsoftware.org/isinfo.php"},
 };
 static const Credit ACK_WORDS[] = {
@@ -1189,7 +1183,6 @@ static LRESULT CALLBACK logProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         if (LOWORD(wp) == L_REFRESH) refreshLog();
         else if (LOWORD(wp) == L_OPEN) { core::flushTypingLog(); std::wstring p = core::typingLogPath(); if (GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES) ShellExecuteW(nullptr, L"open", L"explorer.exe", (L"/select,\"" + p + L"\"").c_str(), nullptr, SW_SHOW); else ShellExecuteW(nullptr, L"open", prefs::appDataDir().c_str(), nullptr, nullptr, SW_SHOW); }
         else if (LOWORD(wp) == L_CLEAR) { if (MessageBoxW(h, L"Số liệu thống kê và file log sẽ bị xoá.", L"Xoá toàn bộ nhật ký gõ?", MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2) == IDOK) { core::clearTypingLog(); HKEY k; if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Vikey", 0, KEY_READ | KEY_WRITE, &k) == ERROR_SUCCESS) { std::vector<std::wstring> del; for (DWORD i = 0;; i++) { wchar_t name[256]; DWORD nl = 256; if (RegEnumValueW(k, i, name, &nl, nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS) break; if (wcsncmp(name, L"TLStat_", 7) == 0) del.push_back(name); } for (auto& d : del) RegDeleteValueW(k, d.c_str()); RegCloseKey(k); } refreshLog(); } }
-        else if (LOWORD(wp) == C_LOGKEYS) { prefs::setInt(L"TypingLogKeys", toggleOn((HWND)lp)); core::reloadSettings(); }
         return 0;
     case WM_NOTIFY: { NMHDR* n = (NMHDR*)lp;
         if (n->hwndFrom == _logList && n->code == NM_CUSTOMDRAW) { NMLVCUSTOMDRAW* cd = (NMLVCUSTOMDRAW*)lp;
@@ -1217,10 +1210,7 @@ void showTypingLog(HINSTANCE inst) {
     ListView_SetExtendedListViewStyle(_logGrid, LVS_EX_FULLROWSELECT);
     const wchar_t* heads[] = {L"", L"Hôm nay", L"7 ngày", L"Tất cả"}; int widths[] = {330, 120, 120, 120};
     for (int i = 0; i < 4; i++) { LVCOLUMNW c = {}; c.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_FMT; c.pszText = (LPWSTR)heads[i]; c.cx = widths[i]; c.fmt = i ? LVCFMT_RIGHT : LVCFMT_LEFT; ListView_InsertColumn(_logGrid, i, &c); }
-    HWND tg = child(L"VikeyToggle", L"", 0, 20, 314, 40, 23, C_LOGKEYS); setToggle(tg, prefs::getInt(L"TypingLogKeys", 0) != 0);   // off by default (#15)
-    child(L"STATIC", L"Ghi lại phím gõ của từng từ", SS_LEFT, 68, 316, 500, 20, 0, fBody);
-    child(L"STATIC", L"Mặc định tắt. Không ghi trong ô mật khẩu, trình quản lý mật khẩu và Terminal.\nTerminal tích hợp trong IDE (VS Code, Cursor…) không được nhận biết, nên mật khẩu gõ ở đó có thể bị ghi.",
-          SS_LEFT, 68, 338, 660, 36, 1, fSmall);
+    child(L"STATIC", L"Chỉ đếm số từ và ghi các lần chuyển Anh/Việt. Vikey không ghi lại phím bạn gõ.", SS_LEFT, 20, 316, 700, 20, 0, fSmall);
     child(L"STATIC", L"Sự kiện gần đây", SS_LEFT, 20, 384, 300, 20, 0, fBodyBold);
     _logList = child(WC_LISTVIEWW, L"", LVS_REPORT | LVS_NOSORTHEADER | LVS_SINGLESEL, 20, 410, 720, 130, 0, fBody);
     ListView_SetExtendedListViewStyle(_logList, LVS_EX_FULLROWSELECT);

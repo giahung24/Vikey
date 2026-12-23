@@ -71,6 +71,17 @@ int getAppInputMethodStatus(const string& bundleId, const int& currentInputMetho
     return -1;
 }
 
+bool forgetSmartSwitchSites() {
+    bool any = false;
+    for (std::map<string, Int8>::iterator it = _smartSwitchKeyData.begin(); it != _smartSwitchKeyData.end();) {
+        if (it->first.find('|') == string::npos) { ++it; continue; }
+        it = _smartSwitchKeyData.erase(it);
+        any = true;
+    }
+    if (any) _cacheKey = "";
+    return any;
+}
+
 void setAppInputMethodStatus(const string& bundleId, const int& language) {
     _smartSwitchKeyData[bundleId] = language;
     _cacheKey = bundleId;

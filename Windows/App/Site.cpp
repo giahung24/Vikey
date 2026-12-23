@@ -209,10 +209,11 @@ static void runSite(HWND owner) {
     IUIAutomation* uia = nullptr;
     for (;;) {
         waitPumping(nullptr, 1000);
-        if (!uia && !(uia = createUia())) continue;
+        const bool on = prefs::getInt(L"SmartSwitchPerSite", 0) != 0;   // off (D80): the browser isn't read at all
+        if (on && !uia && !(uia = createUia())) continue;
         HWND w = GetForegroundWindow();
         if (ownWindowInFront(w)) continue;
-        std::wstring host = prefs::getInt(L"SmartSwitchPerSite", 1) ? currentHost(uia, w) : L"";
+        std::wstring host = on ? currentHost(uia, w) : L"";
         { std::lock_guard<std::mutex> g(_hostMutex); _host = host; _hostWindow = w; }
         PostMessageW(owner, WM_SITE, 0, 0);   // the main thread's onSiteChanged skips an unchanged host
     }
