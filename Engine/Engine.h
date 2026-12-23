@@ -158,6 +158,15 @@ extern int vTelexStyle;
 bool vAutoSwitchFixDoubledKey(const Uint32* keys, const int& count);
 
 /**
+ * Call when a letter Telex doesn't have (é, ç) or a dead key arrives inside a word: the word is in another language,
+ * so it goes back to the keys typed ("ảp" + è -> "apr" + è). When what's on screen differs from the keys, fills the
+ * hook state (code vRestore) and returns true. The caller sends the output and then calls startNewSession.
+ * keys, count: in English mode, the letters typed since a doubled tone key switched to English ("dif" + é ->
+ * "diff" + é); ignored in Vietnamese mode.
+ */
+bool vRestoreTypedKeys(const Uint32* keys, const int& count);
+
+/**
  * For touch keyboards (fat-finger model): how likely each next key is after these letters of the
  * current word, from the dictionaries. out[0..25] = a..z, out[26] = the word ends here. Unnormalized
  * weights (occurrences per million). vietnamese: the Telex key list, else English. prefix: lowercase.

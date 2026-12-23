@@ -1,6 +1,7 @@
 #include "Core.h"
 #include "Site.h"
 #include "KeyMap.h"
+#include "LayoutKeys.h"
 #include "Prefs.h"
 #include "ExcludedApps.h"
 #include "Engine.h"
@@ -64,7 +65,9 @@ static std::function<void(int)> _observer;
 static std::wstring _frontApp = L"UnknownApp";   // exe name of the app in front
 static std::wstring _frontAppPath;                // and its full path (the tray menu shows its name)
 static std::wstring _siteHost;                    // host of the browser tab in front (Phase 3)
-static bool _otherInputLanguage = false;          // Japanese/Chinese IME layout active
+static bool _otherInputLanguage = false;          // Japanese/Chinese/Korean input, or a layout whose letters aren't Latin
+static HKL _layout = nullptr;                     // the keyboard layout of the window in front
+static KeyRead _typed;                            // what the current key types on that layout (digit and punctuation keys only)
 static int _languageTemp = 0;
 static std::vector<Byte> savedSmartSwitchKeyData;
 static DWORD _emojiVk = 0;   // the emoji hotkey's key while it is down: key-downs before its key-up are auto-repeat (held: opens or closes once)
@@ -135,8 +138,12 @@ static AutoFixUndo _autoFixUndo = {};
 static Uint32 _undoneKeys[MAX_BUFF];
 static int _undoneCount = 0;
 
+// A word with a letter Telex doesn't have ("été", "forêt", typed on an AZERTY keyboard): Vikey leaves its keys alone until it ends.
+static bool _foreignWord = false;
+static int _foreignLen = 0;             // its letters since (and with) the first such letter: Backspace over them ends it
+static bool _foreignFromStart = false;  // nothing was typed before that letter
 static void StartEnglishWord(bool valid) { _enCount = 0; _enValid = valid; _enAfterShortcut = false; }
-static void ResetEnglishWord(bool valid) { _enAfterDouble = false; _undoneCount = 0; StartEnglishWord(valid); _enPrevN = 0; _enNavOffset = 0; vAutoSwitchForget(); }   // also the D51 round trip: after a click or a switch → must not bring the old word back
+static void ResetEnglishWord(bool valid) { _enAfterDouble = false; _undoneCount = 0; StartEnglishWord(valid); _enPrevN = 0; _enNavOffset = 0; _foreignWord = false; vAutoSwitchForget(); }   // also the D51 round trip: after a click or a switch → must not bring the old word back
 
 // ---- Typing log ------------------------------------------------------------------------
 int vTypingLogKeys = 0, vTypingLogEnabled = 0;   // keys of each word: opt-in, off by default (#15); the log itself is a debug feature, off
@@ -347,10 +354,44 @@ std::wstring frontAppDisplayName() {
 }
 
 // ---- Other input language (Japanese, Chinese...) ------------------------------------------
+/// What this key types on the layout, with exactly these modifiers. Answers are kept until the layout changes.
+static KeyRead readKey(DWORD vk, bool shift, bool caps, bool altGr) {
+    static std::map<unsigned, KeyRead> cache; static HKL cached = nullptr;
+    if (cached != _layout) { cache.clear(); cached = _layout; }
+    unsigned id = (vk & 0xFF) | (shift ? 0x100 : 0) | (caps ? 0x200 : 0) | (altGr ? 0x400 : 0);
+    auto it = cache.find(id);
+    if (it != cache.end()) return it->second;
+    BYTE keys[256] = {}; wchar_t buf[8] = {};
+    if (shift) keys[VK_SHIFT] = keys[VK_LSHIFT] = 0x80;
+    if (caps) keys[VK_CAPITAL] = 0x01;
+    if (altGr) keys[VK_CONTROL] = keys[VK_LCONTROL] = keys[VK_MENU] = keys[VK_RMENU] = 0x80;
+    // 4: leave the keyboard state alone (Windows 10 1607+), so reading a dead key doesn't eat the user's
+    int n = ToUnicodeEx(vk, MapVirtualKeyExW(vk, MAPVK_VK_TO_VSC, _layout), keys, buf, 8, 4, _layout);
+    return cache[id] = classifyTyped(n, buf[0]);
+}
+/// Vikey types on any layout with Latin letters (French, German...). It stays out of the way of Japanese, Chinese and
+/// Korean input, and of layouts that type another alphabet.
 static void updateOtherInputLanguage() {
     HWND w = GetForegroundWindow(); DWORD tid = GetWindowThreadProcessId(w, nullptr);
-    HKL hkl = GetKeyboardLayout(tid); LANGID lang = LOWORD((DWORD_PTR)hkl); WORD primary = PRIMARYLANGID(lang);
-    _otherInputLanguage = !(primary == LANG_ENGLISH || primary == LANG_VIETNAMESE || primary == LANG_NEUTRAL);
+    HKL hkl = GetKeyboardLayout(tid); if (!hkl) hkl = GetKeyboardLayout(0);
+    if (hkl == _layout && _layout) return;
+    _layout = hkl;
+    WORD primary = PRIMARYLANGID(LOWORD((DWORD_PTR)hkl));
+    if (primary == LANG_ENGLISH || primary == LANG_VIETNAMESE || primary == LANG_NEUTRAL) _otherInputLanguage = false;
+    else if (primary == LANG_JAPANESE || primary == LANG_CHINESE || primary == LANG_KOREAN) _otherInputLanguage = true;
+    else {
+        _otherInputLanguage = false;
+        for (DWORD vk : {'A', 'E', 'S'}) { KeyRead r = readKey(vk, false, false, false); if (r.kind != Typed::Ascii || r.ch < L'a' || r.ch > L'z') _otherInputLanguage = true; }
+    }
+}
+/// The current key as the layout types it. Nothing for letter keys, shortcuts (Ctrl+1) and other input languages.
+static KeyRead readLayoutKey(DWORD vk) {
+    bool control = _flag & F_CONTROL, alt = _flag & F_ALT;
+    if (!layoutKey(vk) || _otherInputLanguage || (_flag & F_WIN) || control != alt) return {};
+    KeyRead r = readKey(vk, _flag & F_SHIFT, _flag & F_CAPS, control);   // Ctrl+Alt is AltGr
+    // US-International's dead ' and " are its quotes: they stay punctuation
+    if (r.kind == Typed::Dead && PRIMARYLANGID(LOWORD((DWORD_PTR)_layout)) == LANG_ENGLISH) return {};
+    return r;
 }
 
 // ---- Pause auto switch after a manual switch (D21) ------------------------------------------
@@ -418,6 +459,12 @@ static void batchKey(WORD vk, DWORD extra = 0) {
 static void flushBatch() { if (!_batch.empty()) { SendInput((UINT)_batch.size(), _batch.data(), sizeof(INPUT)); _batch.clear(); } }
 
 static bool IsLetterKey(Uint16 key);
+/// The character the current key types, 0 for a key that types none (Home, a dead key).
+static wchar_t keyCharacter() {
+    if (_typed.kind == Typed::Ascii || _typed.kind == Typed::Letter) return _typed.ch;
+    if (_typed.kind != Typed::Nothing) return 0;
+    return (wchar_t)keyCodeToCharacter(_keycode | ((_flag & F_SHIFT) || ((_flag & F_CAPS) && IsLetterKey(_keycode)) ? CAPS_MASK : 0));   // Caps Lock shifts letters only ("NAS," gave "NAS<"; Space + CAPS_MASK is 0)
+}
 /// Types the engine's new characters; for a restore, also the key that triggered it.
 static void batchEngineChars() {
     wchar_t text[MAX_BUFF + 2]; int n = 0;
@@ -427,8 +474,8 @@ static void batchEngineChars() {
     }
     bool sendControlKey = false;
     if (pData->code == vRestore || pData->code == vRestoreAndStartNewSession) {
-        Uint16 ch = keyCodeToCharacter(_keycode | ((_flag & F_SHIFT) || ((_flag & F_CAPS) && IsLetterKey(_keycode)) ? CAPS_MASK : 0));   // Caps Lock shifts letters only ("NAS," gave "NAS<")
-        if (ch != 0) text[n++] = (wchar_t)ch; else sendControlKey = true;
+        wchar_t ch = keyCharacter();
+        if (ch != 0) text[n++] = ch; else sendControlKey = true;
     }
     if (pData->code == vRestoreAndStartNewSession) startNewSession();
     if (n > 0) batchText(text, n);
@@ -511,8 +558,7 @@ static void RememberAutoFix(int correctedCount) {
     _autoFixUndo.active = false;
     if (vAutoSwitchUndoCount <= 0 || correctedCount <= 0) return;
     for (int x = 0; x < vAutoSwitchUndoCount; x++) if ((vAutoSwitchUndoData[x] & 0xFFFF) == KEY_SPACE && !(vAutoSwitchUndoData[x] & CHAR_CODE_MASK)) return;
-    Uint16 breakChar = keyCodeToCharacter(_keycode | ((_flag & F_SHIFT) || ((_flag & F_CAPS) && IsLetterKey(_keycode)) ? CAPS_MASK : 0));   // Caps Lock shifts letters only (Space + CAPS_MASK is 0)
-    if (breakChar == 0) return;
+    if (keyCharacter() == 0) return;
     int n = 0;
     for (int x = 0; x < vAutoSwitchUndoCount && n < MAX_BUFF; x++) { wchar_t c = CharacterOf(vAutoSwitchUndoData[x]); if (c == 0) return; _autoFixUndo.text[n++] = c; }
     _autoFixUndo.textCount = n;
@@ -626,6 +672,33 @@ static bool HandleEnglishKeyForAutoSwitch() {
     return true;
 }
 
+// ---- Letters Telex doesn't have, and keys that depend on the layout ------------------------------
+/// é, ç or a dead key: the word is in another language. What Telex made of its first letters goes back to the keys typed
+/// ("ảp" + è -> "aprè"). Returns true when that sent the key too.
+static bool BeginForeignWord(bool altGr) {
+    bool fromStart = vLanguage == 0 ? _enCount == 0 && _enValid && !_enAfterDouble : true;
+    // not with AltGr down: the Backspaces would arrive as Ctrl+Backspace and delete whole words
+    bool sent = !altGr && (vLanguage == 1 || _enAfterDouble) && vRestoreTypedKeys(_enKeys, _enCount);
+    if (sent) { fromStart = false; SendEngineOutput(); }
+    resetTyping(); StartEnglishWord(false);
+    _foreignWord = true; _foreignLen = _typed.kind == Typed::Letter ? 1 : 0; _foreignFromStart = fromStart;
+    return sent;
+}
+/// Inside such a word: true when the key belongs to it and goes through as typed. Any other key ends it and is handled as usual.
+static bool ContinueForeignWord() {
+    if (_typed.kind == Typed::Dead) return true;
+    if (_typed.kind == Typed::Letter) { _foreignLen++; return true; }
+    if (!(OTHER_CONTROL_KEY)) {
+        if (IsLetterKey(_keycode) || (IS_NUMBER_KEY(_keycode) && !(_flag & F_SHIFT))) { _foreignLen++; return true; }
+        if (_keycode == KEY_DELETE) {
+            if (--_foreignLen <= 0) { bool start = _foreignFromStart; resetTyping(); StartEnglishWord(start); }
+            return true;
+        }
+    }
+    _foreignWord = false;
+    return false;
+}
+
 // ---- Hooks --------------------------------------------------------------------------------
 static bool modifierVk(DWORD vk, bool down) {
     unsigned bit = 0;
@@ -684,7 +757,11 @@ static LRESULT CALLBACK keyboardHook(int nCode, WPARAM wParam, LPARAM lParam) {
         if (windowsShortcut(k->vkCode, _flag)) { vEmojiOpen = false; PostMessageW(vEmojiWindow, WM_APP + 11, 0, 0); }   // closes it (closed now: the next key goes to the app) and goes on as usual
         else if (!deviceKey(k->vkCode)) { PostMessageW(vEmojiWindow, WM_APP + 10, k->vkCode, (LPARAM)_flag); return 1; }
     }
-    if (_keycode == KEY_EMPTY) {   // F-keys, media keys...: not ours. A key typing a character still ends the word.
+    updateOtherInputLanguage();   // every key: Win+Space can switch to another layout or a Japanese/Chinese IME in the same window
+    _typed = readLayoutKey(k->vkCode);
+    // AZERTY's ! and < > keys have no US twin, but what they type does
+    bool typesText = _typed.kind == Typed::Ascii || _typed.kind == Typed::Letter || _typed.kind == Typed::Dead;
+    if (_keycode == KEY_EMPTY && !typesText) {   // F-keys, media keys...: not ours. A key typing a character still ends the word.
         cancelModifierHotkey();   // Ctrl+Shift+F5, Ctrl+Shift+numpad +: releasing Ctrl+Shift afterwards isn't the hotkey
         if (unmodeledKeyEndsWord(k->vkCode)) { TLEndWord("other"); resetTyping(); }
         return CallNextHookEx(_kbHook, nCode, wParam, lParam);
@@ -709,6 +786,20 @@ static LRESULT CALLBACK keyboardHook(int nCode, WPARAM wParam, LPARAM lParam) {
     // an excluded app (remote desktop...) is in front: every key goes through as typed
     if (excludedAppInFront()) return CallNextHookEx(_kbHook, nCode, wParam, lParam);
 
+    // from here on the key is what the layout types: AZERTY's Shift + , is "?" (Shift + KEY_SLASH), its 2 key is "é"
+    struct FlagScope { unsigned saved = _flag; ~FlagScope() { _flag = saved; } } flagScope;   // _flag stays the real modifiers outside
+    if (_typed.kind == Typed::Symbol) { TLEndWord("other"); resetTyping(); return CallNextHookEx(_kbHook, nCode, wParam, lParam); }   // ² ° §
+    const bool altGr = typesText && (_flag & F_CONTROL);
+    if (_typed.kind == Typed::Ascii) {
+        if (altGr) {   // @ # \ [ ] { }: end the word, never rewrite it (Backspace with AltGr down is Ctrl+Backspace)
+            bool opening = _typed.ch == L'[' || _typed.ch == L'{';
+            TLEndWord(utf8(std::wstring(1, _typed.ch))); resetTyping(); StartEnglishWord(opening);
+            return CallNextHookEx(_kbHook, nCode, wParam, lParam);
+        }
+        Uint16 key; bool shift;
+        if (usKeyOf(_typed.ch, key, shift)) { _keycode = key; _flag = shift ? F_SHIFT : 0; }
+    }
+
     // Backspace right after an automatic correction (D61): the first takes only the break key and keeps the
     // correction ("được " ⌫ "," -> "được,"); a second one right after undoes it. Any other key ends that chance
     bool keepUndo = false;
@@ -717,9 +808,13 @@ static LRESULT CALLBACK keyboardHook(int nCode, WPARAM wParam, LPARAM lParam) {
         else if (UndoAutoFixWithBackspace()) return 1;
     }
     _autoFixUndo.active = keepUndo;
-    TLNoteKey(_keycode, _flag);
+    if (_typed.kind == Typed::Letter) { if (vTypingLogEnabled) TLAppendChar(_typed.ch); }
+    else if (_typed.kind != Typed::Dead) TLNoteKey(_keycode, _flag);
 
-    updateOtherInputLanguage();   // every key: Win+Space can switch to a Japanese/Chinese IME in the same window
+    if (_foreignWord && ContinueForeignWord()) return CallNextHookEx(_kbHook, nCode, wParam, lParam);
+    if (_typed.kind == Typed::Letter || _typed.kind == Typed::Dead)
+        return BeginForeignWord(altGr) ? 1 : CallNextHookEx(_kbHook, nCode, wParam, lParam);
+
     if (vLanguage == 0) {
         if (vAutoSwitchByTyping && HandleEnglishKeyForAutoSwitch()) return 1;
         return CallNextHookEx(_kbHook, nCode, wParam, lParam);
@@ -748,7 +843,7 @@ static LRESULT CALLBACK mouseHook(int nCode, WPARAM wParam, LPARAM lParam) {
         cancelModifierHotkey();   // Ctrl+Shift-click: the modifiers were for the click, so releasing them isn't the Ctrl+Shift hotkey
         _hotkeyVk = 0; _emojiVk = 0;   // a missed key-up (focus change, lock screen) must not swallow the next Alt+Z
         if (excludedAppInFront()) return CallNextHookEx(_mouseHook, nCode, wParam, lParam);   // an excluded app: Vikey stays out
-        _autoFixUndo.active = false; TLNoteClick();
+        _autoFixUndo.active = false; _foreignWord = false; TLNoteClick();
         if (vLanguage == 0) ResetEnglishWord(true);
         else vKeyHandleEvent(vKeyEvent::Mouse, vKeyEventState::MouseDown, 0);
     }

@@ -2438,6 +2438,33 @@ void vKeyHandleEvent(const vKeyEvent& event,
     //cout<<"new char "<<(int)hNCC<<endl<<endl;
 }
 
+bool vRestoreTypedKeys(const Uint32* keys, const int& count) {
+    Uint32 full[MAX_BUFF];
+    int n = 0, shown = 0;
+    if (vLanguage == 0) {   //after a doubled tone key: only when its first press was taken off the screen
+        n = _asDoubleCount;
+        _asDoubleCount = 0;
+        if (n < 2 || _asDoubleFirst < 0 || _asDoubleBoth || count < 0 || n + count >= MAX_BUFF - 1) return false;
+        memcpy(full, _asDoubleKeys, n * sizeof(Uint32));
+        for (int x = 0; x < count; x++) full[n + x] = keys[x];
+        n += count;
+        shown = n - 1;
+    } else {
+        if (_spaceCount > 0 || _index == 0 || _stateIndex == 0 || !wordFitsBuffer() || !_longWordHelper.empty()) return false;
+        n = asStatesWithDrops(full, MAX_BUFF - 1);
+        shown = _index;
+        bool same = n == shown;
+        for (int x = 0; x < n && same; x++) same = TypingWord[x] == full[x];
+        if (same) return false;
+    }
+    hCode = vRestore;
+    hBPC = (Byte)shown;
+    hNCC = (Byte)n;
+    hExt = 3;
+    for (int x = 0; x < n; x++) hData[n - 1 - x] = full[x];
+    return true;
+}
+
 bool vAutoSwitchFixDoubledKey(const Uint32* keys, const int& count) {
     int n = _asDoubleCount;
     _asDoubleCount = 0;

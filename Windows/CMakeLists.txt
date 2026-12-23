@@ -57,6 +57,10 @@ if(MSVC)
   target_compile_options(emoji_usage_test PRIVATE /utf-8 /EHsc)
 endif()
 
+# Keyboard layouts (D78): AZERTY's punctuation and accented letters (check.ps1 runs it)
+add_executable(layout_test Tests/layout_test.cpp)
+target_link_libraries(layout_test PRIVATE vikey_engine)
+
 # Windows app (added in Phase 2)
 if(WIN32 AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/App/CMakeLists.txt)
   add_subdirectory(App)

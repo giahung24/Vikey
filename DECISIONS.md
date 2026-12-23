@@ -5,6 +5,26 @@ Each entry records what was asked, what was decided, and its status. Newest firs
 
 Status values: **Shipped** (in a build Tony has), **Agreed** (decided, not built yet), **Rejected**.
 
+## 78. Vikey types on French and other Latin keyboards (Windows)
+
+**Status:** Built (2026-12-23, this fork). Not tried on a real AZERTY keyboard yet.
+
+**User story.** As someone in France with an AZERTY keyboard, I want to type Vietnamese without switching Windows to an English keyboard first.
+
+**Problem.** Vikey worked only when the Windows input language was English or Vietnamese; with French it passed every key through. It also read digits and punctuation by their place on a US keyboard, so on AZERTY é è ç à were the digits 2 7 9 0, ")" was "[" and "!" was unknown.
+
+**Decision.**
+
+- Vikey types on every layout with Latin letters. It still stays out of Japanese, Chinese and Korean input, and of layouts that type another alphabet (Russian).
+- Digit and punctuation keys are read by the character they type (`ToUnicodeEx`), then as the US key that types it. US keyboards: same results as before.
+- A letter Telex doesn't have (é, ç) or a dead key (^ then e) means the word isn't Telex: what Telex made of its first letters goes back to the keys typed ("ảp" + è gives "aprè"), and the rest of the word is left alone. The language stays Vietnamese.
+- Characters typed with AltGr (@ # [ {) end the word but never fix it: Backspaces sent with AltGr down arrive as Ctrl+Backspace.
+- US-International's dead ' and " stay punctuation.
+
+**Not covered.** French words without accents ("est", "mais") are still read as Telex: that needs a French word list.
+
+---
+
 ## 77. Email, web and Twitter fields get the usual keyboard
 
 **Status:** Agreed (2026-12-17, Tony): iOS and Android, branch ios-plain-fields.
