@@ -1,56 +1,92 @@
-# Vikey
+<div align="center">
 
-Vietnamese typing for macOS, Windows, Linux, iOS and Android that switches between Vietnamese and English for you.
+# Vikey for Windows — giahung24's build
 
-Made by [Tony Dinh](https://tonydinh.com) (Đinh Quang Trung, [@trungdq88](https://github.com/trungdq88)). Free and open source under GPL-3.0; based on [OpenKey](https://github.com/tuyenvm/OpenKey) by Tuyen Mai.
+**Telex typing for Windows that tells Vietnamese, English and French apart as you type.**
 
-Type Telex as usual. When you type an English word in Vietnamese mode, or a Vietnamese word in English mode, Vikey fixes the word and switches the language. No more pressing the switch key every few words.
+[![Latest release](https://img.shields.io/github/v/release/giahung24/Vikey)](https://github.com/giahung24/Vikey/releases/latest)
+[![Licence: GPL-3.0](https://img.shields.io/badge/licence-GPL--3.0-blue)](LICENSE)
+![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)
+[![Based on Vikey](https://img.shields.io/badge/based%20on-Vikey%201.0.34-555)](https://github.com/tonyminibot/Vikey)
 
-## Features
+### [⬇ Download the latest release](https://github.com/giahung24/Vikey/releases/latest)
 
-- **Telex** with modern or classic tone placement (hoà / hòa), spell checking, and keeping your keys as typed when a word isn't Vietnamese.
-- **Auto switch:**
-  - `more` → stays English;
-  - `treen` → `trên`;
-  - `truowfng`, `truongwf`, `truwownfg` → `trường`;
-  - `this makes sense` comes out right in Vietnamese mode, because ambiguous words are fixed once the context is clear.
-- **Programming-aware:**
-  - `var`, `const`, `git push`, `obj.dir` and `my_var` are left alone.
-- **Undo:** press Delete right after an automatic fix to undo it.
-- **Remembers the language** for each app, and for each website in Chrome, Safari, Arc, Brave, Edge, Vivaldi and Opera.
-- **Switch hotkey:** a key with modifiers, or modifiers alone (⌃⇧), with an optional beep.
-- **Works with Dvorak and other layouts:** Vikey steps aside automatically for other input languages (Japanese, Chinese…).
+</div>
+
+This is a fork of [Vikey](https://github.com/tonyminibot/Vikey) by [Tony Dinh](https://tonydinh.com), itself based on
+[OpenKey](https://github.com/tuyenvm/OpenKey) by Tuyen Mai. Vikey lets you type Telex all day without pressing the
+switch key: type an English word in Vietnamese mode and it stays English, type `treen` and you get `trên`.
+
+This build is for people who type on Windows at work, in Vietnamese, English **and French**, often on a French
+keyboard. Only the Windows app is maintained here; the macOS, iOS, Android and Linux code is upstream's.
+
+## What's different from Vikey
+
+| | Vikey 1.0.34 | This build |
+|---|---|---|
+| **Keyboard layout** | English or Vietnamese layouts only | Any Windows layout, AZERTY included: `é`, `è`, `ç`, `à` and the punctuation come out as the keyboard says ([D78](DECISIONS.md)) |
+| **French** | `est`, `dans`, `mais` become `ét`, `dán`, `mái` | French words stay French, also mixed with Vietnamese and English. On held-out French text, wrong words fell from 4.6% to 0.2% ([D81](DECISIONS.md)) |
+| **Tone keys** | `rejeu` becomes `rệu` | A tone key must follow its vowel: `rejeu` stays, `reeuj` gives `rệu` ([D79](DECISIONS.md)) |
+| **Your own words** | — | "Từ giữ nguyên": names and jargon that always stay as typed (`Pessac`, `taf`). `ESUS` and `Asus` stay too ([D82](DECISIONS.md)) |
+| **Network** | Checks for updates, can send crash reports | **Never connects anywhere.** No key is ever written to disk; per-site memory is off by default; DLLs load from System32 only ([D80](DECISIONS.md)) |
+| **Reliability** | — | Nothing slow runs while a key waits, and the keyboard hook comes back by itself if Windows drops it (after sleep, unlock…) ([D83](DECISIONS.md)) |
+| **Look** | macOS-style windows in fixed pixels | Windows 11's own look (Mica, light or dark, your accent colour), sharp at every screen scale; a tray icon drawn for your taskbar ([D84](DECISIONS.md)) |
+
+Vietnamese and mixed Vietnamese/English typing is measured on the same test sets as upstream and is unchanged.
+
+## Get it
+
+From the [latest release](https://github.com/giahung24/Vikey/releases/latest):
+
+- `Vikey-<version>-x64-Setup.exe` — installs for your account only, **no administrator rights needed** (fine on a work PC).
+- `Vikey-<version>-x64-portable.zip` — just `Vikey.exe`, nothing installed.
+- `arm64` versions of both for Windows on ARM.
+
+The files are not code-signed, so Windows SmartScreen may warn the first time: choose **More info → Run anyway**.
+Some browsers also hold back `.exe` downloads; keep the file, or take the zip.
+
+There is no automatic update: new versions are published here, on the releases page.
+
+## Using it
+
+- Vikey lives in the tray, bottom right. **V** means Vietnamese, **E** English. Click it for the settings, right-click for the menu.
+- Switch by hand with **Alt+Z** (change it in Chung → Phím chuyển Anh/Việt). Auto switch does most of it for you.
+- Telex: `aa` â, `aw` ă, `ee` ê, `oo` ô, `ow` ơ, `uw` ư, `dd` đ; tones `s` `f` `r` `x` `j`, `z` removes the tone. Type the tone key after the vowel.
+- Apps where Vikey should stay out of the way (remote desktops…) go in Loại trừ.
 
 ## Build
 
-Requires Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+Pushing to `main` builds the app on GitHub Actions (`.github/workflows/windows.yml`, run it by hand from the
+Actions tab): every check runs first, then `Vikey.exe` for x64 and arm64 is attached to the run.
 
-```sh
-xcodegen generate
-xcodebuild -project Vikey.xcodeproj -scheme Vikey -configuration Release build
+On a Windows PC with Visual Studio (C++), CMake and Ninja:
+
+```powershell
+cmake -S Windows -B Windows/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build Windows/build --target vikey
+pwsh Windows/check.ps1        # the engine's rules, golden snapshots, layouts, offline check
 ```
 
-Vikey needs Accessibility permission (to read and rewrite keystrokes). On first launch it walks you through granting it.
+The version of the Windows app is in [`Windows/VERSION`](Windows/VERSION). A release is a GitHub release whose tag
+is `v` + that version; running the workflow with that tag puts the installers and zips on it.
 
-## Debug typing log
+## How it decides
 
-For tuning auto switch, turn on Gỡ lỗi → Ghi nhật ký gõ in the menu bar. It counts manual vs automatic switches and writes a record with the time, app bundle ID, and site host for each switch. It also (optionally) records the keys of each word to `~/Library/Application Support/Vikey/typing-log.jsonl`. Recording keys is a separate switch in the log window and is off by default, so by default the file has no key text. When on, it skips password fields, password managers and standalone terminals, but not terminals built into other apps (VS Code, Cursor, JetBrains…), where a `sudo` or `ssh` password can be recorded: leave it off, or check the file before sharing it. The log itself is off by default. Analyze with `Tools/autoswitch/analyze_log.py`.
-
-## Engine tests
-
-Every typing rule is locked down by tests: rule-tagged cases, golden snapshots of typing a mixed Vietnamese/English corpus, and every Vietnamese syllable.
+Every typing rule has tagged test cases, and typing whole corpora (Vietnamese, English, French, mixed) is locked by
+golden snapshots: a change that makes one word worse shows up. [DECISIONS.md](DECISIONS.md) explains every rule and
+why it exists, upstream's and this fork's (D78 onwards).
 
 ```sh
-Tools/autoswitch/check.sh
+Tools/autoswitch/check.sh     # on macOS or Linux
 ```
-
-See [DECISIONS.md](DECISIONS.md) for every rule and why it exists.
-
-## Contributing
-
-Pull requests are welcome, AI-written code included. Show the problem with a screenshot or video, describe the
-before and after, and add test cases. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License and credits
 
-Vikey is based on [OpenKey](https://github.com/tuyenvm/OpenKey) by Tuyen Mai, and is distributed under the GNU General Public License v3.0. See [LICENSE](LICENSE).
+GPL-3.0, like Vikey and OpenKey. See [LICENSE](LICENSE).
+
+- [Vikey](https://github.com/tonyminibot/Vikey) by Tony Dinh — the app and its engine.
+- [OpenKey](https://github.com/tuyenvm/OpenKey) by Tuyen Mai — the Telex engine Vikey grew from.
+- French words: [FrequencyWords](https://github.com/hermitdave/FrequencyWords) and [UD French GSD](https://github.com/UniversalDependencies/UD_French-GSD) (CC BY-SA 4.0), checked against Grammalecte's dictionary (MPL 2.0).
+- The other word lists and test sets are listed in the app, Giới thiệu → Ghi nhận.
+
+This build is changed from Vikey 1.0.34 by giahung24; the changes are in this repository's history and in DECISIONS.md.

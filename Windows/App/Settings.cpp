@@ -699,33 +699,35 @@ void showAcknowledgements(HINSTANCE inst) {
 // ---- about (AboutPanel: the author, the OpenKey credit and links) ---------------------------------------------
 class About : public Surface {
 protected:
+    /// One centred line of words, some of them links (id > 0).
+    void line(Canvas& c, float y, const std::vector<std::pair<std::wstring, int>>& parts, Col col) {
+        Font f = font(13); float total = 0;
+        for (auto& p : parts) total += textWidth(p.first, f);
+        float x = (W() - total) / 2;
+        for (auto& p : parts) {
+            if (p.second) x += link(*this, c, x, y, 20, p.first, p.second, f);
+            else { float w = textWidth(p.first, f); c.text(p.first, {x, y, w + 2, 20}, f, col); x += w; }
+        }
+    }
     void paint(Canvas& c) override {
         const Theme& t = theme();
         float w = W();
         c.appIcon({(w - 96) / 2, 28, 96, 96});
         float mw = textWidth(L"Vi", font(26, 700, DISPLAY)) + textWidth(L"key", font(26, 700, DISPLAY));
         wordmark(c, (w - mw) / 2, {0, 132, 0, 36}, 26);
-        c.text(L"Phiên bản " VIKEY_VERSION_W, {0, 168, w, 20}, font(13), t.text2, CENTER);
-        float y = 204; Font f = font(13);
-        c.text(L"Tony Dinh", {0, y, w, 20}, f, t.text2, CENTER); y += 22;
-        {   // "Dựa trên OpenKey của Tuyen Mai", OpenKey a link
-            float a = textWidth(L"Dựa trên ", f), b = textWidth(L"OpenKey", f), d = textWidth(L" của Tuyen Mai", f), x = (w - a - b - d) / 2;
-            c.text(L"Dựa trên ", {x, y, a + 2, 20}, f, t.text2); link(*this, c, x + a, y, 20, L"OpenKey", 1, f); c.text(L" của Tuyen Mai", {x + a + b, y, d + 2, 20}, f, t.text2);
-            y += 22;
-        }
-        c.text(L"Mã nguồn mở theo giấy phép GPL-3.0", {0, y, w, 20}, f, t.text2, CENTER); y += 34;
-        const wchar_t* names[] = {L"vikey.app", L"GitHub", L"Ghi nhận"}; const wchar_t* dot = L"  ·  ";
-        float total = 0; for (auto n : names) total += textWidth(n, f); total += 2 * textWidth(dot, f);
-        float x = (w - total) / 2;
-        for (int i = 0; i < 3; i++) {
-            x += link(*this, c, x, y, 20, names[i], 2 + i, f);
-            if (i < 2) { c.text(dot, {x, y, 30, 20}, f, t.text3); x += textWidth(dot, f); }
-        }
+        // this fork's own build: GPL-3.0 asks a changed version to say so, and to keep its authors' names
+        c.text(L"Phiên bản " VIKEY_VERSION_W L" · bản của giahung24", {0, 168, w, 20}, font(13), t.text2, CENTER);
+        float y = 204;
+        line(c, y, {{L"Tony Dinh", 0}}, t.text2); y += 22;
+        line(c, y, {{L"Dựa trên ", 0}, {L"OpenKey", 1}, {L" của Tuyen Mai", 0}}, t.text2); y += 22;
+        line(c, y, {{L"Bản sửa đổi: giahung24", 0}}, t.text2); y += 22;
+        line(c, y, {{L"Mã nguồn mở theo giấy phép GPL-3.0", 0}}, t.text2); y += 34;
+        line(c, y, {{L"Mã nguồn", 2}, {L"  ·  ", 0}, {L"Bản gốc", 3}, {L"  ·  ", 0}, {L"Ghi nhận", 4}}, t.text3);
     }
     void click(int id) override {
         switch (id) {
         case 1: openUrl(L"https://github.com/tuyenvm/OpenKey"); break;
-        case 2: openUrl(L"https://vikey.app"); break;
+        case 2: openUrl(L"https://github.com/giahung24/Vikey"); break;   // this build's source
         case 3: openUrl(L"https://github.com/tonyminibot/Vikey"); break;
         case 4: showAcknowledgements(_inst); break;
         }
@@ -738,7 +740,7 @@ void showAbout(HINSTANCE inst) {
     _inst = inst;
     if (_about) { _about->show(); return; }
     _about.reset(new About());
-    if (!_about->create(L"Giới thiệu Vikey", 360, 332, false)) { _about.reset(); return; }
+    if (!_about->create(L"Giới thiệu Vikey", 360, 354, false)) { _about.reset(); return; }
     _about->show();
 }
 

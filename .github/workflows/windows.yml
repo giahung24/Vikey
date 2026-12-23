@@ -36,10 +36,10 @@ jobs:
       - name: Engine lock (rule cases, golden, Telex lock, driver parity, perf)
         run: pwsh Windows/check.ps1
         shell: pwsh
-      - name: Build app (version from project.yml, like the Mac app)
+      - name: Build app (version from Windows/VERSION, this fork's own; else project.yml)
         if: hashFiles('Windows/App/CMakeLists.txt') != ''
         run: |
-          $ver = (Select-String -Path project.yml -Pattern 'MARKETING_VERSION: "([^"]+)"').Matches[0].Groups[1].Value
+          $ver = if (Test-Path Windows/VERSION) { (Get-Content Windows/VERSION -First 1).Trim() } else { (Select-String -Path project.yml -Pattern 'MARKETING_VERSION: "([^"]+)"').Matches[0].Groups[1].Value }
           "VIKEY_VERSION=$ver" >> $env:GITHUB_ENV
           cmake -S Windows -B Windows/build -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build Windows/build --config Release --target vikey
@@ -75,7 +75,7 @@ jobs:
         shell: pwsh
       - name: Installers (Inno Setup) + portable zips, signed when the certificate secrets exist
         run: |
-          $ver = (Select-String -Path project.yml -Pattern 'MARKETING_VERSION: "([^"]+)"').Matches[0].Groups[1].Value
+          $ver = if (Test-Path Windows/VERSION) { (Get-Content Windows/VERSION -First 1).Trim() } else { (Select-String -Path project.yml -Pattern 'MARKETING_VERSION: "([^"]+)"').Matches[0].Groups[1].Value }
           "$ver" | Out-Host
           New-Item -ItemType Directory -Force dist | Out-Null
           function Sign($file) {

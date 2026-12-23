@@ -1,4 +1,4 @@
-; Vikey for Windows installer (Inno Setup 6). Per-user, no admin prompt, so the app can update itself.
+; Vikey for Windows installer (Inno Setup 6), giahung24's build. Per-user, no admin prompt.
 ;   iscc /DVersion=1.0.14 /DArch=x64 /DSrc=..\build\App Vikey.iss
 #ifndef Version
   #define Version "0.0.0"
@@ -15,10 +15,10 @@ AppId={{7E2B5C1A-9D3F-4C7B-8E61-VIKEY0000001}
 AppName=Vikey
 AppVersion={#Version}
 AppVerName=Vikey {#Version}
-AppPublisher=Typing Technology Company Limited
-AppPublisherURL=https://vikey.app
-AppSupportURL=https://vikey.app/faq
-AppUpdatesURL=https://vikey.app/download
+AppPublisher=giahung24
+AppPublisherURL=https://github.com/giahung24/Vikey
+AppSupportURL=https://github.com/giahung24/Vikey/issues
+AppUpdatesURL=https://github.com/giahung24/Vikey/releases
 VersionInfoVersion={#Version}
 DefaultDirName={localappdata}\Programs\Vikey
 DisableDirPage=yes
