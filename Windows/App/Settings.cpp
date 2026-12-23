@@ -89,6 +89,9 @@ struct Recorder {
 
 static void openUrl(const wchar_t* url) { ShellExecuteW(nullptr, L"open", url, nullptr, nullptr, SW_SHOW); }
 
+// The open windows: each one forgets itself when it closes (the function is after the class it deletes).
+static void forgetMainWindow(); static void forgetGuide(); static void forgetAck(); static void forgetAbout(); static void forgetLog();
+
 // ---- main window: one setting per card ------------------------------------------------------------------------
 struct Page { const wchar_t *id, *title, *subtitle; wchar_t glyph; unsigned colour; };
 static const Page PAGES[] = {   // Segoe Fluent Icons: Settings, Switch, Font, Emoji2, Blocked
@@ -392,8 +395,7 @@ protected:
     void closed() override {
         core::setRawTyping(false);
         freeExclApps(apps);
-        extern std::unique_ptr<MainWindow> _main;
-        _main.reset();   // deletes this: nothing after it
+        forgetMainWindow();   // deletes this: nothing after it
     }
 
     // ---- "Thêm ứng dụng": the apps with a window open (found on a worker: their names come from the exes on disk),
@@ -445,7 +447,8 @@ protected:
         else if (cmd == 999) { auto picked = pickApps(); for (auto& p : picked) excluded::add(p); if (!picked.empty()) excludedChanged(); }
     }
 };
-std::unique_ptr<MainWindow> _main;
+static std::unique_ptr<MainWindow> _main;
+static void forgetMainWindow() { _main.reset(); }
 
 // ---- the guide (OnboardingView.swift: welcome, practice, hotkey, emoji; no Accessibility on Windows) -----------
 enum Step { S_WELCOME, S_PRACTICE, S_HOTKEY, S_EMOJI, S_COUNT };
@@ -611,9 +614,10 @@ protected:
         done = m == WM_SYSCHAR && (switchRec.on || emojiRec.on);
         return 0;
     }
-    void closed() override { extern std::unique_ptr<Guide> _guide; _guide.reset(); }
+    void closed() override { forgetGuide(); }
 };
-std::unique_ptr<Guide> _guide;
+static std::unique_ptr<Guide> _guide;
+static void forgetGuide() { _guide.reset(); }
 
 /// A hotkey or the emoji setting changed in one window: the other one shows it too.
 static void afterHotkeyChange() {
@@ -680,9 +684,10 @@ protected:
         endScroll(c, y);
     }
     void click(int id) override { int i = id - 600; if (i >= 0 && i < (int)links.size()) openUrl(links[i]->url); }
-    void closed() override { extern std::unique_ptr<Ack> _ack; _ack.reset(); }
+    void closed() override { forgetAck(); }
 };
-std::unique_ptr<Ack> _ack;
+static std::unique_ptr<Ack> _ack;
+static void forgetAck() { _ack.reset(); }
 void showAcknowledgements(HINSTANCE inst) {
     _inst = inst;
     if (_ack) { _ack->show(); return; }
@@ -725,9 +730,10 @@ protected:
         case 4: showAcknowledgements(_inst); break;
         }
     }
-    void closed() override { extern std::unique_ptr<About> _about; _about.reset(); }
+    void closed() override { forgetAbout(); }
 };
-std::unique_ptr<About> _about;
+static std::unique_ptr<About> _about;
+static void forgetAbout() { _about.reset(); }
 void showAbout(HINSTANCE inst) {
     _inst = inst;
     if (_about) { _about->show(); return; }
@@ -905,9 +911,10 @@ protected:
         if (m == WM_LOGROWS) { auto* found = (std::vector<LogRow>*)l; if ((unsigned)w == gen) { rows.swap(*found); redraw(); } delete found; done = true; return 0; }
         done = false; return 0;
     }
-    void closed() override { extern std::unique_ptr<Log> _log; _log.reset(); }
+    void closed() override { forgetLog(); }
 };
-std::unique_ptr<Log> _log;
+static std::unique_ptr<Log> _log;
+static void forgetLog() { _log.reset(); }
 void showTypingLog(HINSTANCE inst) {
     _inst = inst;
     if (_log) { _log->show(); _log->refresh(); return; }
