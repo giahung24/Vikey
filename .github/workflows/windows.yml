@@ -6,6 +6,7 @@ on:
     paths: [Engine/**, Tools/autoswitch/**, Windows/**, .github/workflows/windows.yml]
   pull_request:
     paths: [Engine/**, Tools/autoswitch/**, Windows/**, .github/workflows/windows.yml]
+  workflow_call:   # release.yml: a push to the release branch
   workflow_dispatch:
     inputs:
       release_tag:
@@ -50,10 +51,12 @@ jobs:
           name: Vikey-windows-${{ matrix.arch }}
           path: Windows/build/App/Vikey.exe
 
-  # Tag v<version> (pushed by Tools/release/release.sh): installers + portable zips onto the GitHub release.
+  # Installers + portable zips onto a GitHub release: a tag v<version>, a release named by hand (release_tag), or this
+  # fork's release branch, where the release v<Windows/VERSION> is made here, with .github/release-notes.md, unless it
+  # exists already. The workflow's own token makes it: nobody else needs the right to.
   package:
     needs: engine
-    if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != '' || github.ref == 'refs/heads/release'
     runs-on: windows-latest
     permissions:
       contents: write
@@ -62,11 +65,31 @@ jobs:
       CERTUM_OTP: ${{ secrets.CERTUM_OTP }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+      - name: Which release
+        id: rel
+        run: |
+          $ver = if (Test-Path Windows/VERSION) { (Get-Content Windows/VERSION -First 1).Trim() } else { (Select-String -Path project.yml -Pattern 'MARKETING_VERSION: "([^"]+)"').Matches[0].Groups[1].Value }
+          $tag = "${{ inputs.release_tag }}"
+          if (-not $tag) { $tag = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } else { "v$ver" } }
+          $create = "${{ github.ref }}" -eq "refs/heads/release"
+          $skip = $false
+          if ($create) {
+            gh release view $tag -R ${{ github.repository }} *> $null
+            if ($LASTEXITCODE -eq 0) { "$tag is out already: change Windows/VERSION for a new release" | Out-Host; $skip = $true }
+            $global:LASTEXITCODE = 0
+          }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "create=$($create.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          "skip=$($skip.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4
+        if: steps.rel.outputs.skip != 'true'
         with:
           path: artifacts
       - name: "Code signing tool (ssign - Certum SimplySign cloud cert, headless)"
-        if: env.CERTUM_OTP != ''
+        if: env.CERTUM_OTP != '' && steps.rel.outputs.skip != 'true'
         run: |
           Invoke-WebRequest -Uri https://github.com/Le-Syl21/ssign/releases/download/v0.1.8/ssign-windows-x86_64.zip -OutFile ssign.zip
           Expand-Archive ssign.zip -DestinationPath ssign
@@ -74,6 +97,7 @@ jobs:
           "SSIGN=$exe" >> $env:GITHUB_ENV
         shell: pwsh
       - name: Installers (Inno Setup) + portable zips, signed when the certificate secrets exist
+        if: steps.rel.outputs.skip != 'true'
         run: |
           $ver = if (Test-Path Windows/VERSION) { (Get-Content Windows/VERSION -First 1).Trim() } else { (Select-String -Path project.yml -Pattern 'MARKETING_VERSION: "([^"]+)"').Matches[0].Groups[1].Value }
           "$ver" | Out-Host
@@ -95,7 +119,15 @@ jobs:
           Get-ChildItem dist | Out-Host
         shell: pwsh
       - name: Upload to the release
-        run: gh release upload "${{ inputs.release_tag || github.ref_name }}" dist/* --clobber -R ${{ github.repository }}
+        if: steps.rel.outputs.skip != 'true'
+        run: |
+          $tag = "${{ steps.rel.outputs.tag }}"
+          if ("${{ steps.rel.outputs.create }}" -eq "true") {
+            gh release create $tag dist/* --target $env:GITHUB_SHA --title "Vikey $($tag.TrimStart('v')) for Windows" --notes-file .github/release-notes.md -R ${{ github.repository }}
+          } else {
+            gh release upload $tag dist/* --clobber -R ${{ github.repository }}
+          }
+          if ($LASTEXITCODE -ne 0) { exit 1 }
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}

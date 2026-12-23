@@ -1,0 +1,12 @@
+name: release
+# A push to the release branch publishes the Windows app: the checks and the build (windows.yml), then the release
+# v<Windows/VERSION> with the installers and zips and .github/release-notes.md. A version already out is left alone.
+on:
+  push:
+    branches: [release]
+permissions:
+  contents: write
+jobs:
+  windows:
+    uses: ./.github/workflows/windows.yml
+    secrets: inherit

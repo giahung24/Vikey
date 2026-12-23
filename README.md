@@ -67,8 +67,10 @@ cmake --build Windows/build --target vikey
 pwsh Windows/check.ps1        # the engine's rules, golden snapshots, layouts, offline check
 ```
 
-The version of the Windows app is in [`Windows/VERSION`](Windows/VERSION). A release is a GitHub release whose tag
-is `v` + that version; running the workflow with that tag puts the installers and zips on it.
+**A release**: change [`Windows/VERSION`](Windows/VERSION) and `.github/release-notes.md`, then push that commit to
+the `release` branch. GitHub Actions runs every check, builds x64 and arm64, and publishes the release `v<version>`
+with the installers and zips, using the workflow's own token (`.github/workflows/release.yml`). A version that is out
+already is left alone.
 
 ## How it decides
 
