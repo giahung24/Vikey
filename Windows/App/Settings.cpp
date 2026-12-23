@@ -391,11 +391,11 @@ static void destroyChildren(HWND h) { std::vector<HWND> kids; for (HWND c = GetW
 // Emoji, Loại trừ) and the selected tab's settings in rounded groups. The window fits each tab and reopens on the last
 // one ("MainWindowTab"); taller than the screen (a long list of excluded apps), it stops at the screen's edge and the
 // page scrolls (#51).
-enum { C_SEG = 200, C_HOTKEY, C_BEEP, C_AUTO, C_PAUSE, C_SMART, C_SITE, C_FRENCH, C_MARK, C_SPELL, C_RESTORE, C_LOGIN, C_EMOJI, C_EMOJIKEY, C_STYLE,
+enum { C_SEG = 200, C_HOTKEY, C_BEEP, C_AUTO, C_PAUSE, C_SMART, C_SITE, C_FRENCH, C_KEPT, C_MARK, C_SPELL, C_RESTORE, C_LOGIN, C_EMOJI, C_EMOJIKEY, C_STYLE,
        C_TEEN, C_TABS, C_EXCL_ADD, C_EXCL_DEFAULTS,
        L_REFRESH = 300, L_OPEN, L_CLEAR, A_LINK = 400, O_BACK = 500, O_NEXT, O_REC, O_BEEP, O_EMOJI, O_EMOJIKEY, O_EDIT = 520, C_EXCL_REMOVE = 600 };
 static const UINT WM_REBUILD = WM_APP + 20;
-static HWND _win, _seg, _hint, _tabs, _exclNote, _logWin, _logList, _logSummary, _logGrid, _aboutWin, _onbWin, _ackWin, _tooltip;
+static HWND _win, _seg, _hint, _tabs, _exclNote, _keptNote, _logWin, _logList, _logSummary, _logGrid, _aboutWin, _onbWin, _ackWin, _tooltip;
 static std::map<int, HWND> _ctl;
 struct Group { int top, bottom; }; static std::vector<Group> _groups; static std::vector<std::pair<int, std::wstring>> _titles;   // y, title
 static std::vector<int> _seps;
@@ -548,12 +548,26 @@ static void buildExcludedRows() {
     endGroup();
 }
 
+/// "Từ giữ nguyên" (D82): the user's own words, saved as they are typed.
+static void buildKeptWords() {
+    beginGroup(L"Từ giữ nguyên");
+    const std::wstring note = L"Tên riêng, từ viết tắt… mà Vikey luôn để đúng như bạn gõ, ví dụ: Pessac, taf. Cách nhau bằng dấu cách, không cần viết hoa.";
+    const int nw = W - 2 * MARGIN - 32, nh = textHeight(fCallout, note, nw), eh = 66;
+    _keptNote = child(L"STATIC", note.c_str(), SS_LEFT | SS_NOPREFIX, MARGIN + 16, _y + 9, nw, nh, 0, fCallout);
+    HWND e = child(L"EDIT", prefs::getString(L"KeptWords", L"").c_str(), WS_BORDER | WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN,
+                   MARGIN + 16, _y + nh + 16, nw, eh, C_KEPT, fBody);
+    SendMessageW(e, EM_SETLIMITTEXT, 8000, 0);
+    _ctl[C_KEPT] = e;
+    _y += nh + 16 + eh + 14;
+    endGroup();
+}
+
 static void buildMain(bool keepScroll = true) {
     int keep = keepScroll ? _scroll : 0;
     _scroll = 0;   // the page is laid out unscrolled, then scrolled back
     destroyChildren(_win);
     if (_tooltip) { DestroyWindow(_tooltip); _tooltip = nullptr; }
-    _groups.clear(); _titles.clear(); _seps.clear(); _ctl.clear(); _exclIcons.clear(); _tipTexts.clear(); _exclNote = nullptr;
+    _groups.clear(); _titles.clear(); _seps.clear(); _ctl.clear(); _exclIcons.clear(); _tipTexts.clear(); _exclNote = nullptr; _keptNote = nullptr; core::setRawTyping(false);
     // header
     _hint = child(L"STATIC", L"", SS_LEFT, MARGIN + 56, 43, 220, 18, 0, fSmall); setHint();   // under the wordmark's descender (the y was cut)
     _seg = child(L"VikeySegmented", L"", 0, W - MARGIN - 164, 22, 164, 30, C_SEG); languageChanged(core::language());
@@ -569,6 +583,7 @@ static void buildMain(bool keepScroll = true) {
         toggleRow(L"Nhớ theo ứng dụng", L"Vikey nhớ bạn dùng tiếng Anh hay tiếng Việt ở mỗi ứng dụng và tự chuyển lại khi bạn quay về ứng dụng đó.", C_SMART, prefs::getInt(L"UseSmartSwitchKey", 1) != 0);
         toggleRow(L"Nhớ theo trang web", L"Trong Chrome, Edge, Brave, Vivaldi, Opera, Firefox: nhớ tiếng Anh hay tiếng Việt cho từng trang web. Vikey đọc địa chỉ tab đang mở và lưu tên trang trên máy bạn; tắt đi là xoá các tên đã lưu.", C_SITE, prefs::getInt(L"SmartSwitchPerSite", 0) != 0);
         endGroup();
+        buildKeptWords();
         break;
     case 2:   // Gõ tiếng Việt
         beginGroup(nullptr);
@@ -672,7 +687,7 @@ static LRESULT CALLBACK mainProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_CTLCOLORSTATIC: {
         static HBRUSH bgBrush = CreateSolidBrush(BG), groupBrush = CreateSolidBrush(GROUP);
         SetBkMode((HDC)wp, TRANSPARENT); HWND c = (HWND)lp;
-        SetTextColor((HDC)wp, c == _hint || c == _exclNote ? SECONDARY : TEXT);
+        SetTextColor((HDC)wp, c == _hint || c == _exclNote || c == _keptNote ? SECONDARY : TEXT);
         return (LRESULT)(c == _hint ? bgBrush : groupBrush); }
     case WM_COMMAND: {
         int id = LOWORD(wp); HWND c = (HWND)lp;
@@ -688,6 +703,14 @@ static LRESULT CALLBACK mainProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         case C_SMART: flag(L"UseSmartSwitchKey"); break;
         case C_SITE: flag(L"SmartSwitchPerSite"); break;
         case C_FRENCH: flag(L"French"); break;
+        case C_KEPT:
+            if (HIWORD(wp) == EN_SETFOCUS) core::setRawTyping(true);    // the words are typed as they are, not as Telex
+            else if (HIWORD(wp) == EN_KILLFOCUS) core::setRawTyping(false);
+            else if (HIWORD(wp) == EN_CHANGE) {
+                std::wstring t(GetWindowTextLengthW(c) + 1, 0); t.resize(GetWindowTextW(c, &t[0], (int)t.size()));
+                prefs::setString(L"KeptWords", t); core::reloadKeptWords();
+            }
+            break;
         case C_STYLE: if (HIWORD(wp) == CBN_SELCHANGE) { prefs::setInt(L"TelexStyle", (int)SendMessageW(c, CB_GETCURSEL, 0, 0)); core::reloadSettings(); } break;
         case C_MARK: if (HIWORD(wp) == CBN_SELCHANGE) { prefs::setInt(L"ModernOrthography", SendMessageW(c, CB_GETCURSEL, 0, 0) == 0 ? 1 : 0); core::reloadSettings(); } break;
         case C_SPELL: flag(L"Spelling"); break;
@@ -721,7 +744,7 @@ static LRESULT CALLBACK mainProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_CLOSE: DestroyWindow(h); return 0;
     case WM_DESTROY:
         if (_tooltip) DestroyWindow(_tooltip);
-        _win = nullptr; _seg = nullptr; _hint = nullptr; _tabs = nullptr; _exclNote = nullptr; _tooltip = nullptr; _scroll = 0; _addMenuPending = false;
+        _win = nullptr; _seg = nullptr; _hint = nullptr; _tabs = nullptr; _exclNote = nullptr; _keptNote = nullptr; core::setRawTyping(false); _tooltip = nullptr; _scroll = 0; _addMenuPending = false;
         _ctl.clear(); _groups.clear(); _titles.clear(); _seps.clear(); _exclIcons.clear(); _exclShown.clear(); _tipTexts.clear(); return 0;
     }
     return DefWindowProcW(h, msg, wp, lp);

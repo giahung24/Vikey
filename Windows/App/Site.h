@@ -4,7 +4,7 @@
 #include <string>
 namespace vikey { namespace site {
 bool isBrowser(const std::wstring& exe);
-/// Posted to the owner window every second with the site in front; no parameters: read it with lastHost().
+/// Posted to the owner window every second while per-site memory is on, with the site in front; no parameters: read it with lastHost().
 const UINT WM_SITE = WM_APP + 6;
 /// The host of the active tab, as last read by the site thread (empty: not a browser, or no URL), and the window it
 /// was read from: the read can take seconds, so the receiver drops it when another window is in front by now.
@@ -16,6 +16,10 @@ void start(HWND owner);
 /// True while a password field has the focus, and also from a focus change until it has been checked: those keys
 /// go through unchanged and stay out of the typing log.
 bool focusedIsPassword();
+/// Checks the focused control now instead of at the next poll; does not block.
+void checkPasswordNow();
+/// "SmartSwitchPerSite" may have changed: the site thread sleeps while it is off.
+void settingsChanged();
 /// Re-checks the focused control soon (call on focus events, with the event's hwnd, idObject and idChild); does not block.
 void pollPassword(HWND hwnd, LONG idObject, LONG idChild);
 }}

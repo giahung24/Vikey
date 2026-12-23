@@ -9,6 +9,9 @@
 #include "Settings.h"
 #include "Emoji.h"
 #include "CrashReporter.h"
+#include "Later.h"
+#include <mutex>
+#include <wtsapi32.h>
 #include "../../Engine/Vietnamese.h"
 #include "resource.h"
 
@@ -16,6 +19,7 @@
 #pragma comment(lib, "shell32.lib")
 #pragma comment(lib, "gdi32.lib")
 #pragma comment(lib, "advapi32.lib")
+#pragma comment(lib, "wtsapi32.lib")
 
 static const UINT WM_TRAY = WM_APP + 1;
 static const UINT WM_VIKEY_SETLANG = WM_APP + 2;   // tests: wParam = language (0 English, 1 Vietnamese)
@@ -55,10 +59,18 @@ static bool darkTaskbar() {
     if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", 0, KEY_READ, &h) == ERROR_SUCCESS) { RegQueryValueExW(h, L"SystemUsesLightTheme", nullptr, nullptr, (LPBYTE)&v, &s); RegCloseKey(h); }
     return v == 0;
 }
+static std::mutex _nidMutex;   // _nid: written here on the main thread, read by the worker
+/// Explorer can take its time to answer, and an auto switch calls this on a key: the worker tells it (D83).
 static void updateTray(int lang) {
-    _nid.hIcon = lang ? _iconV : _iconE;
-    wcscpy_s(_nid.szTip, lang ? L"Vikey – Tiếng Việt" : L"Vikey – English");
-    Shell_NotifyIconW(NIM_MODIFY, &_nid);
+    {
+        std::lock_guard<std::mutex> g(_nidMutex);
+        _nid.hIcon = lang ? _iconV : _iconE;
+        wcscpy_s(_nid.szTip, lang ? L"Vikey – Tiếng Việt" : L"Vikey – English");
+    }
+    vikey::later::run(vikey::later::TRAY, [] {
+        NOTIFYICONDATAW nid; { std::lock_guard<std::mutex> g(_nidMutex); nid = _nid; }
+        Shell_NotifyIconW(NIM_MODIFY, &nid);
+    });
 }
 static void toggle(const wchar_t* key, int fallback) { vikey::prefs::setInt(key, !vikey::prefs::getInt(key, fallback)); vikey::core::reloadSettings(); }
 static std::wstring hotkeyLabel() {
@@ -116,12 +128,14 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_VIKEY_SETLANG: core::setLanguageQuiet((int)wp); return 1;
     case WM_VIKEY_RELOAD: core::reloadSettings(); return 1;
     case WM_VIKEY_EMOJI: if (emoji::isOpen() || !core::excludedAppInFront()) emoji::toggle(); return 0;   // an excluded app came to the front meanwhile: no picker there
-    case WM_TIMER: if (wp == TIMER_FLUSH) core::flushTypingLog(); return 0;
+    case WM_TIMER: if (wp == TIMER_FLUSH) { core::flushTypingLog(); core::checkHooks(); } return 0;
+    case WM_WTSSESSION_CHANGE: if (wp == WTS_SESSION_UNLOCK || wp == WTS_CONSOLE_CONNECT || wp == WTS_REMOTE_CONNECT) core::reinstallHooks(); return 0;
+    case WM_POWERBROADCAST: if (wp == PBT_APMRESUMEAUTOMATIC) core::reinstallHooks(); return TRUE;
     case site::WM_SITE: { HWND w; std::wstring host = site::lastHost(&w); if (w == GetForegroundWindow()) core::onSiteChanged(host); return 0; }
     case WM_SETTINGCHANGE: {
         if (!lp || wcscmp((LPCWSTR)lp, L"ImmersiveColorSet") != 0) return 0;   // a theme change: every other setting broadcast is ignored
-        bool dark = darkTaskbar(); DestroyIcon(_iconV); DestroyIcon(_iconE); _iconV = makeIcon(L'V', dark); _iconE = makeIcon(L'E', dark); updateTray(core::language()); return 0; }
-    case WM_DESTROY: core::stop(); Shell_NotifyIconW(NIM_DELETE, &_nid); PostQuitMessage(0); return 0;
+        bool dark = darkTaskbar(); HICON oldV = _iconV, oldE = _iconE; _iconV = makeIcon(L'V', dark); _iconE = makeIcon(L'E', dark); updateTray(core::language()); DestroyIcon(oldV); DestroyIcon(oldE); return 0; }
+    case WM_DESTROY: WTSUnRegisterSessionNotification(h); core::stop(); Shell_NotifyIconW(NIM_DELETE, &_nid); PostQuitMessage(0); return 0;
     }
     return DefWindowProcW(h, msg, wp, lp);
 }
@@ -154,6 +168,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     vikey::core::setEmojiHotkeyHandler([] { PostMessageW(_hwnd, WM_VIKEY_EMOJI, 0, 0); });   // not inside the hook: opening can take a moment
     if (!vikey::prefs::has(L"FirstRunDone")) vikey::ui::showSettings(inst, true);
     SetTimer(_hwnd, TIMER_FLUSH, 10000, nullptr);
+    WTSRegisterSessionNotification(_hwnd, NOTIFY_FOR_THIS_SESSION);
     vikey::site::start(_hwnd);   // per-website memory and password fields, read off the hook thread
     MSG msg; while (GetMessageW(&msg, nullptr, 0, 0)) { TranslateMessage(&msg); DispatchMessageW(&msg); }
     ReleaseMutex(single); CloseHandle(single);

@@ -118,7 +118,8 @@ static bool waitPumping(HANDLE ev, DWORD ms) {
 // own window in front, no UI Automation client): it converts keys like plain, but never vouches for an element.
 enum { FOCUS_PLAIN = 0, FOCUS_PASSWORD = 1, FOCUS_UNKNOWN = 2, FOCUS_ASSUMED_PLAIN = 3, FOCUS_STATE = 3 };
 static std::atomic<unsigned long long> _focus{FOCUS_ASSUMED_PLAIN};
-static HANDLE _wake = nullptr;   // pollPassword(): check now instead of at the next second
+static HANDLE _wake = nullptr;       // pollPassword(): check now instead of at the next poll
+static HANDLE _siteWake = nullptr;   // settingsChanged()
 struct FocusKey {
     HWND hwnd; LONG object, child;
     bool operator==(const FocusKey& o) const { return hwnd == o.hwnd && object == o.object && child == o.child; }
@@ -167,13 +168,23 @@ static std::vector<int> runtimeId(IUIAutomationElement* el) {
     return id;
 }
 
-/// The password thread: checks the focused control on every focus change and every second. Kept apart from the
+void checkPasswordNow() { if (_wake) SetEvent(_wake); }
+void settingsChanged() { if (_siteWake) SetEvent(_siteWake); }
+
+/// Every second while the PC is used, every 15 s while nobody touches it: the first key or mouse move after a pause asks
+/// for a check of its own (checkPasswordNow), so the PC can sleep in between (D83).
+static DWORD passwordPoll() {
+    LASTINPUTINFO in = {sizeof(in)};
+    return GetLastInputInfo(&in) && GetTickCount() - in.dwTime > 5000 ? 15000 : 1000;
+}
+
+/// The password thread: checks the focused control on every focus change and on a poll (passwordPoll). Kept apart from the
 /// site thread so a slow address-bar read never delays the answer the keyboard hook waits for.
 static void runPassword() {
     IUIAutomation* uia = nullptr;
     FocusKey plainKey = {}; std::vector<int> plainId;   // the last element read as plain, and the triple it came with
     for (;;) {
-        waitPumping(_wake, 1000);
+        waitPumping(_wake, passwordPoll());
         unsigned long long seen = _focus.load();
         // no UI Automation (yet): plain, as before this thread existed; retry rather than give up for good
         if (!uia && !(uia = createUia())) { publishFocus(seen, FOCUS_ASSUMED_PLAIN); continue; }
@@ -204,15 +215,18 @@ static HWND _hostWindow = nullptr;
 std::wstring lastHost(HWND* window) { std::lock_guard<std::mutex> g(_hostMutex); *window = _hostWindow; return _host; }
 
 /// The site thread: reads the active tab's host every second (the tab can change without any event we see) and
-/// tells the owner window with WM_SITE.
+/// tells the owner window with WM_SITE. Asleep while per-site memory is off (D80, D83).
 static void runSite(HWND owner) {
     IUIAutomation* uia = nullptr;
+    bool on = prefs::getInt(L"SmartSwitchPerSite", 0) != 0;
     for (;;) {
-        waitPumping(nullptr, 1000);
-        const bool on = prefs::getInt(L"SmartSwitchPerSite", 0) != 0;   // off (D80): the browser isn't read at all
+        const bool was = on;
+        waitPumping(_siteWake, on ? 1000 : INFINITE);
+        on = prefs::getInt(L"SmartSwitchPerSite", 0) != 0;   // off: the browser isn't read at all
+        if (!on && !was) continue;                           // just turned off: the last site is forgotten below
         if (on && !uia && !(uia = createUia())) continue;
         HWND w = GetForegroundWindow();
-        if (ownWindowInFront(w)) continue;
+        if (on && ownWindowInFront(w)) continue;
         std::wstring host = on ? currentHost(uia, w) : L"";
         { std::lock_guard<std::mutex> g(_hostMutex); _host = host; _hostWindow = w; }
         PostMessageW(owner, WM_SITE, 0, 0);   // the main thread's onSiteChanged skips an unchanged host
@@ -222,6 +236,7 @@ static void runSite(HWND owner) {
 void start(HWND owner) {
     if (_wake) return;
     _wake = CreateEventW(nullptr, FALSE, TRUE, nullptr);   // signaled: the first password check runs right away
+    _siteWake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     std::thread(runPassword).detach();
     std::thread(runSite, owner).detach();
 }

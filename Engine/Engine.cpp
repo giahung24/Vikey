@@ -1501,6 +1501,47 @@ static inline bool asEnabled() {
     return vAutoSwitchByTyping;
 }
 
+// ---- The user's own words (D82) ----------------------------------------------------------------------------
+static vector<string> _asKept;   //lowercase, sorted
+void vSetKeptWords(const string& text) {
+    _asKept.clear();
+    string word;
+    bool plain = true;
+    for (size_t x = 0; x <= text.size(); x++) {
+        const unsigned char c = x < text.size() ? text[x] : ' ';
+        if ((c | 0x20) >= 'a' && (c | 0x20) <= 'z') { word += (char)(c | 0x20); continue; }
+        if (c >= 0x80) { plain = false; continue; }   //UTF-8 of an accented letter
+        if (plain && word.size() >= 2 && word.size() < AS_KEY_LEN) _asKept.push_back(word);
+        word.clear();
+        plain = true;
+    }
+    std::sort(_asKept.begin(), _asKept.end());
+}
+static bool asIsKept(const char* raw) {
+    return !_asKept.empty() && std::binary_search(_asKept.begin(), _asKept.end(), raw,
+        [](const string& a, const string& b) { return a < b; });
+}
+/** Vietnamese mode, at a word break: a word the user keeps. Puts its keys back when Telex changed them; the language stays. */
+static bool asKeepWord(const int& handleCode) {
+    if (_asKept.empty() || _stateIndex < 2 || _index <= 0 || !wordFitsBuffer() || !_longWordHelper.empty()) return false;
+    asInitLetters();
+    Uint32 full[MAX_BUFF];
+    char raw[AS_KEY_LEN];
+    const int n = asStatesWithDrops(full, MAX_BUFF - 1);
+    if (!asRawWord(full, n, raw) || !asIsKept(raw)) return false;
+    bool same = n == _index;
+    for (int x = 0; x < n && same; x++) same = TypingWord[x] == full[x];
+    hCode = vDoNothing;
+    if (same) return true;
+    hCode = handleCode;
+    hBPC = _index;
+    hNCC = (Byte)n;
+    for (int x = 0; x < n; x++) { TypingWord[x] = KeyStates[x] = full[x]; hData[n - 1 - x] = full[x]; }
+    _index = _stateIndex = n;
+    _asDropN = 0;
+    return true;
+}
+
 /** Vietnamese mode: a word was ended by a single space and stays Vietnamese. Keep it for look-back. */
 int vAutoSwitchLastSide = -1;
 
@@ -2188,6 +2229,7 @@ bool vAutoSwitchCheckEnglishWord(const Uint32* keys, const int& count,
     bool allCaps = true;
     for (int x = 0; x < count; x++) if (!(keys[x] & CAPS_MASK)) allCaps = false;
     if (!asFewCapitals(keys, count) && !allCaps) return false;
+    if (asIsKept(raw)) return false;   //D82
     int en = asLiteralScore(raw);
 
     Uint32 result[MAX_BUFF];
@@ -2269,7 +2311,7 @@ bool vAutoSwitchCheckEnglishWord(const Uint32* keys, const int& count,
         const Uint32* pk = previous[back];
         int pc = previousCounts[back];
         char praw[AS_KEY_LEN];
-        if (pc < 2 || !asRawWord(pk, pc, praw) || !asFewCapitals(pk, pc)) break;
+        if (pc < 2 || !asRawWord(pk, pc, praw) || !asFewCapitals(pk, pc) || asIsKept(praw)) break;
         int pen = asEnglishScore(praw);
         bool changed;
         int pvn = asReplay(pk, pc, earlier[back], earlierCount[back], &changed);
@@ -2367,11 +2409,13 @@ void vKeyHandleEvent(const vKeyEvent& event,
         const bool wordEnds = _spaceCount == 0 && !otherControlKey && event != vKeyEvent::Mouse;   //not a second break after the word
         //after a space the word was already checked at the space: a later ( . , etc. must not reach back over the space
         //("zẻo" space "(" gave "zzero(", D53; same as the hyphen in D52)
-        bool asSwitch = (asIsSwitchBreak(event, data, capsStatus, otherControlKey) && _spaceCount == 0 && asShouldRestoreToEnglish(literalOnly)) ||
+        const bool kept = event == vKeyEvent::Keyboard && wordEnds && data != KEY_ENTER && data != KEY_RETURN && asKeepWord(vRestoreAndStartNewSession);   //D82; not at Enter (D62)
+        bool asSwitch = kept ? false : (asIsSwitchBreak(event, data, capsStatus, otherControlKey) && _spaceCount == 0 && asShouldRestoreToEnglish(literalOnly)) ||
                         (data == KEY_MINUS && capsStatus != 1 && !otherControlKey && _spaceCount == 0 && asHyphenRestore()) ||
                         (data == KEY_QUOTE && capsStatus != 1 && !otherControlKey && _spaceCount == 0 && _asWordStartOk && asIsElision() && asFrenchBehind(12) > 0);   //a hyphen after a space isn't part of the word ("wr -" gave "wr wr-", D52)
         _asApostrophe = false;
-        if (asSwitch) {
+        if (kept) {   //the user's own word, already handled
+        } else if (asSwitch) {
             asRestoreToEnglish(vRestoreAndStartNewSession, literalOnly); //auto switch: an English word typed in Vietnamese mode
         } else if (vRestoreIfWrongSpelling && isWordBreak(event, state, data) && data != KEY_ENTER && data != KEY_RETURN) { //restore key if wrong spelling with break-key; not at Enter (D62)
             if (!tempDisableKey && vCheckSpelling) {
@@ -2414,7 +2458,9 @@ void vKeyHandleEvent(const vKeyEvent& event,
         if (!tempDisableKey && vCheckSpelling) {
             checkSpelling(true); //force check spelling
         }
-        if (asShouldRestoreToEnglish(literalOnly)) { //auto switch: an English word typed in Vietnamese mode
+        if (_spaceCount == 0 && asKeepWord(vRestore)) {   //the user's own word (D82)
+            _spaceCount++;
+        } else if (asShouldRestoreToEnglish(literalOnly)) { //auto switch: an English word typed in Vietnamese mode
             asRestoreToEnglish(vRestore, literalOnly);
             asNoteWord(false);
             _spaceCount++;
@@ -2638,6 +2684,13 @@ bool vRestoreTypedKeys(const Uint32* keys, const int& count, const bool& french)
     return true;
 }
 
+#ifndef AS_APART_SINGLE
+#define AS_APART_SINGLE 15
+#endif
+static bool asVowelBetween(const Uint32* keys, const int& from, const int& to) {
+    for (int x = from + 1; x < to; x++) { const char c = asLetterOf(keys[x]); if (c && strchr("aeiouy", c)) return true; }
+    return false;
+}
 bool vAutoSwitchFixDoubledKey(const Uint32* keys, const int& count) {
     int n = _asDoubleCount;
     _asDoubleCount = 0;
@@ -2650,7 +2703,13 @@ bool vAutoSwitchFixDoubledKey(const Uint32* keys, const int& count) {
     for (int x = 0; x < total; x++) if (x != _asDoubleFirst) single[m++] = full[x];
     char rawFull[AS_KEY_LEN], rawSingle[AS_KEY_LEN];
     if (!asRawWord(full, total, rawFull) || !asRawWord(single, m, rawSingle)) return false;
-    bool enFull = asLiteralScore(rawFull) != AS_MISSING, enSingle = asLiteralScore(rawSingle) != AS_MISSING;
+    const int single1 = asLiteralScore(rawSingle);
+    bool enFull = asLiteralScore(rawFull) != AS_MISSING, enSingle = single1 != AS_MISSING;
+    if (asIsKept(rawFull)) { enFull = true; enSingle = false; }          //D82: the user's own words
+    else if (asIsKept(rawSingle)) { enFull = false; enSingle = true; }
+    //D82: a vowel typed between the two presses ("ESUS", "esus"): the second is a letter of the word, not the undo of the
+    //tone, which comes right away. Only a common word without the first press says otherwise
+    else if (!_asDoubleBoth && !enFull && single1 < AS_APART_SINGLE && asVowelBetween(_asDoubleKeys, _asDoubleFirst, n - 1)) enFull = true;
     const Uint32* shown = _asDoubleBoth ? full : single;
     int shownCount = _asDoubleBoth ? total : m;
     const Uint32* fixed;

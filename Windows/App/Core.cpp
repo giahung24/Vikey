@@ -4,6 +4,7 @@
 #include "LayoutKeys.h"
 #include "Prefs.h"
 #include "ExcludedApps.h"
+#include "Later.h"
 #include "Engine.h"
 #include <psapi.h>
 #include <mmsystem.h>
@@ -283,7 +284,7 @@ static UINT_PTR _saveTimer = 0;
 static void saveSmartSwitchKeyDataNow() {
     if (_saveTimer) { KillTimer(nullptr, _saveTimer); _saveTimer = 0; }
     getSmartSwitchKeySaveData(savedSmartSwitchKeyData);
-    prefs::setBinary(L"smartSwitchKey", savedSmartSwitchKeyData.data(), (DWORD)savedSmartSwitchKeyData.size());
+    later::run(later::SMART_SWITCH, [data = savedSmartSwitchKeyData] { prefs::setBinary(L"smartSwitchKey", data.data(), (DWORD)data.size()); });
 }
 static void saveSmartSwitchKeyData() {
     if (_saveTimer) return;
@@ -294,7 +295,7 @@ static void saveSmartSwitchKeyData() {
 static void VKLanguageChanged(bool rememberForContext) {
     // no language memory inside an excluded app (it would apply after un-excluding)
     if (rememberForContext && vUseSmartSwitchKey && !_frontExcluded) { setAppInputMethodStatus(SmartSwitchContextKey(), vLanguage); saveSmartSwitchKeyData(); }
-    prefs::setInt(L"InputMethod", vLanguage);
+    later::run(later::LANGUAGE, [language = vLanguage] { prefs::setInt(L"InputMethod", language); });   // not on the key (D83)
     if (_observer) _observer(vLanguage);
 }
 static void ApplySmartSwitch() {
@@ -405,10 +406,16 @@ void setAutoSwitchForFrontApp(bool on) {
 
 /// "Nhớ theo trang web" off: the website names remembered while it was on go too (D80).
 static void forgetSitesWhenOff() {
-    if (!prefs::getInt(L"SmartSwitchPerSite", 0) && forgetSmartSwitchSites()) saveSmartSwitchKeyDataNow();
+    if (prefs::getInt(L"SmartSwitchPerSite", 0)) return;
+    _siteHost.clear();
+    if (forgetSmartSwitchSites()) saveSmartSwitchKeyDataNow();
 }
+/// "Từ giữ nguyên" (D82).
+void reloadKeptWords() { vSetKeptWords(utf8(prefs::getString(L"KeptWords", L""))); }
+static bool _rawTyping = false;
+void setRawTyping(bool raw) { if (raw != _rawTyping) { _rawTyping = raw; resetTyping(); } }
 void reloadSettings() {
-    vLanguage = prefs::getInt(L"InputMethod", 1) ? 1 : 0;
+    if (later::finish(500)) vLanguage = prefs::getInt(L"InputMethod", 1) ? 1 : 0;   // still being written: the one in use is newer
     vCheckSpelling = prefs::getInt(L"Spelling", 1); vSetCheckSpelling();
     vRestoreIfWrongSpelling = prefs::getInt(L"RestoreIfInvalidWord", 1);
     vUseModernOrthography = prefs::getInt(L"ModernOrthography", 1);
@@ -416,6 +423,7 @@ void reloadSettings() {
     vTelexStyle = prefs::getInt(L"TelexStyle", 0);   // D56: Telex / Simple Telex 1 / 2
     vFrench = prefs::getInt(L"French", 1);           // D81: est, dans, pourrait stay as typed
     vUseSmartSwitchKey = prefs::getInt(L"UseSmartSwitchKey", 1);
+    reloadKeptWords();
     LoadAutoSwitchPerApp();
     vAutoSwitchByTyping = AutoSwitchPaused() ? 0 : AutoSwitchForApp(_frontApp);
     _excludedApps = excluded::exeNames();
@@ -426,6 +434,7 @@ void reloadSettings() {
     vEmojiHotkey = prefs::getInt(L"EmojiPicker", 0) ? prefs::getInt(L"EmojiHotkey", 0) : 0;
     updateOtherInputLanguage();
     forgetSitesWhenOff();
+    site::settingsChanged();
     if (_observer) _observer(vLanguage);
 }
 
@@ -691,6 +700,47 @@ static bool ContinueForeignWord() {
 }
 
 // ---- Hooks --------------------------------------------------------------------------------
+// Windows removes a low-level hook that answers late, without telling anyone: Vikey would stop typing Vietnamese until it
+// is opened again. The hooks are put back when a key or a mouse event reached one of them late, when there was input and
+// neither saw it, and when the PC is unlocked or wakes up (D83).
+static ULONGLONG _hookSeen = 0;        // the last time a hook was called
+static bool _hookLate = false;         // a hook was called late
+static ULONGLONG _hooksPut = 0;        // the last time the hooks were (re)installed
+static ULONGLONG _hookRetry = 0;       // how long to wait before trying again when it didn't help (an app run as administrator is in front: it hides its input)
+static const DWORD HOOK_LATE = 250;    // ms; Windows gives up after LowLevelHooksTimeout (300 by default)
+static LRESULT CALLBACK keyboardHook(int nCode, WPARAM wParam, LPARAM lParam);
+static LRESULT CALLBACK mouseHook(int nCode, WPARAM wParam, LPARAM lParam);
+static bool installHooks() {
+    HINSTANCE inst = GetModuleHandleW(nullptr);
+    // the new ones first: when Windows refuses, the old ones stay. No event arrives in between (this thread isn't waiting for messages)
+    HHOOK kb = SetWindowsHookExW(WH_KEYBOARD_LL, keyboardHook, inst, 0), mouse = SetWindowsHookExW(WH_MOUSE_LL, mouseHook, inst, 0);
+    if (kb) { if (_kbHook) UnhookWindowsHookEx(_kbHook); _kbHook = kb; }
+    if (mouse) { if (_mouseHook) UnhookWindowsHookEx(_mouseHook); _mouseHook = mouse; }
+    _hooksPut = GetTickCount64(); _hookLate = false;
+    return kb != nullptr;
+}
+/// Every call of a hook: when it came, and whether it came late (time: the event's).
+static void noteHookCall(DWORD time) {
+    ULONGLONG now = GetTickCount64();
+    if (now - _hookSeen > 2000) site::checkPasswordNow();   // back after a pause: the field is checked again right away
+    _hookSeen = now; _hookRetry = 0;
+    DWORD late = (DWORD)now - time;
+    if (late > HOOK_LATE && late < 60000) _hookLate = true;   // more: a made-up time, from a tool that sends keys
+}
+void reinstallHooks() { if (_kbHook) { _hookRetry = 0; installHooks(); } }
+void checkHooks() {
+    if (!_kbHook) return;
+    ULONGLONG now = GetTickCount64();
+    if (_hookLate) { installHooks(); return; }
+    LASTINPUTINFO in = {sizeof(in)};
+    if (!GetLastInputInfo(&in)) return;
+    DWORD idle = (DWORD)now - in.dwTime;                 // since the last input anywhere
+    ULONGLONG last = _hookSeen > _hooksPut ? _hookSeen : _hooksPut;
+    if (now - last <= (ULONGLONG)idle + 2000) return;    // the hooks saw it
+    if (now - _hooksPut < _hookRetry) return;
+    installHooks();
+    _hookRetry = _hookRetry ? (_hookRetry < 600000 ? _hookRetry * 2 : _hookRetry) : 20000;
+}
 static bool modifierVk(DWORD vk, bool down) {
     unsigned bit = 0;
     switch (vk) { case VK_LSHIFT: case VK_RSHIFT: case VK_SHIFT: bit = F_SHIFT; break; case VK_LCONTROL: case VK_RCONTROL: case VK_CONTROL: bit = F_CONTROL; break;
@@ -702,6 +752,7 @@ static bool modifierVk(DWORD vk, bool down) {
 static LRESULT CALLBACK keyboardHook(int nCode, WPARAM wParam, LPARAM lParam) {
     if (nCode != HC_ACTION) return CallNextHookEx(_kbHook, nCode, wParam, lParam);
     KBDLLHOOKSTRUCT* k = (KBDLLHOOKSTRUCT*)lParam;
+    noteHookCall(k->time);
     if (k->dwExtraInfo == VIKEY_EVENT_TAG) return CallNextHookEx(_kbHook, nCode, wParam, lParam);   // our own output
     bool down = wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN;
     // modifiers as Windows has them, not only from the events seen here: keys let go on the lock screen (Win+L) or
@@ -776,6 +827,7 @@ static LRESULT CALLBACK keyboardHook(int nCode, WPARAM wParam, LPARAM lParam) {
 
     // an excluded app (remote desktop...) is in front: every key goes through as typed
     if (excludedAppInFront()) return CallNextHookEx(_kbHook, nCode, wParam, lParam);
+    if (_rawTyping) { resetTyping(); return CallNextHookEx(_kbHook, nCode, wParam, lParam); }   // the "Từ giữ nguyên" box: the keys as typed
 
     // from here on the key is what the layout types: AZERTY's Shift + , is "?" (Shift + KEY_SLASH), its 2 key is "é"
     struct FlagScope { unsigned saved = _flag; ~FlagScope() { _flag = saved; } } flagScope;   // _flag stays the real modifiers outside
@@ -830,6 +882,7 @@ static LRESULT CALLBACK keyboardHook(int nCode, WPARAM wParam, LPARAM lParam) {
 }
 
 static LRESULT CALLBACK mouseHook(int nCode, WPARAM wParam, LPARAM lParam) {
+    if (nCode == HC_ACTION) noteHookCall(((MSLLHOOKSTRUCT*)lParam)->time);
     if (nCode == HC_ACTION && (wParam == WM_LBUTTONDOWN || wParam == WM_RBUTTONDOWN || wParam == WM_MBUTTONDOWN)) {
         if (vEmojiOpen && vEmojiWindow) {   // a click outside the picker closes it (the picker never takes the focus)
             RECT r; GetWindowRect(vEmojiWindow, &r); POINT p = ((MSLLHOOKSTRUCT*)lParam)->pt;
@@ -856,9 +909,7 @@ bool start() {
     forgetSitesWhenOff();
     queryFrontMostApp(); _tlApp = _frontApp;
     UpdateFrontExcluded(); vAutoSwitchByTyping = AutoSwitchForApp(_frontApp);   // so the excluded-app check is right from the first key
-    HINSTANCE inst = GetModuleHandleW(nullptr);
-    _kbHook = SetWindowsHookExW(WH_KEYBOARD_LL, keyboardHook, inst, 0);
-    _mouseHook = SetWindowsHookExW(WH_MOUSE_LL, mouseHook, inst, 0);
+    installHooks();
     _fgHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, foregroundHook, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
     // focus moves (into a password field, say) are checked right away, not only on the 1 s poll
     _focusHook = SetWinEventHook(EVENT_OBJECT_FOCUS, EVENT_OBJECT_FOCUS, nullptr, [](HWINEVENTHOOK, DWORD, HWND h, LONG obj, LONG child, DWORD, DWORD) { site::pollPassword(h, obj, child); }, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
@@ -869,6 +920,7 @@ void stop() {
     if (_saveTimer) saveSmartSwitchKeyDataNow();
     if (_kbHook) UnhookWindowsHookEx(_kbHook); if (_mouseHook) UnhookWindowsHookEx(_mouseHook); if (_fgHook) UnhookWinEvent(_fgHook); if (_focusHook) UnhookWinEvent(_focusHook);
     _kbHook = nullptr; _mouseHook = nullptr; _fgHook = nullptr;
+    later::finish(1000);
 }
 bool isRunning() { return _kbHook != nullptr; }
 

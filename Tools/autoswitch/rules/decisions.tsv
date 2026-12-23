@@ -47,3 +47,4 @@ D76	none	Mac event tap plumbing (clicks on a listen-only tap), no engine behavio
 D77	test	iOS/Tests/KeyboardLayoutTests.swift::testWebFieldsGetTheUsualLetters ; iOS/Tests/DuoLayoutTests.swift::testFieldsInEveryPosture
 D78	test	Windows/Tests/layout_test.cpp::reads(L'?', KEY_SLASH, true) ; Windows/Tests/layout_test.cpp::giveBack("apr")
 D80	test	Windows/Tests/offline_test.py::'network API'
+D83	none	Windows plumbing (hooks, registry, tray icon, polling), no engine behavior

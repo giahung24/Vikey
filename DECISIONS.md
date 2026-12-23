@@ -5,6 +5,41 @@ Each entry records what was asked, what was decided, and its status. Newest firs
 
 Status values: **Shipped** (in a build Tony has), **Agreed** (decided, not built yet), **Rejected**.
 
+## 83. A key never waits for Windows, and the keyboard comes back by itself
+
+**Status:** Built (2026-12-23, this fork, Windows only).
+
+**User story.** As someone typing on a work PC with security software, I want typing never to stall or stop, and Vikey to stay out of the way when I'm not typing.
+
+**Problem.** Every automatic switch wrote the registry and called Explorer (the tray icon) while Windows was waiting for the key: about once every 9 words in mixed Vietnamese and English chat. Windows removes a keyboard hook that answers late, without telling the app; only restarting Vikey brought it back. And two threads woke up every second, one of them for a feature that is off.
+
+**Decision.**
+
+- **After the key.** The language, the per-app table and the tray icon go to one worker thread (`Later.cpp`). Only the last state of each counts. A settings change waits for it, so it never reads an old language back.
+- **The hooks come back.** They are installed again when one was called more than 250 ms late, when there was input that neither saw (checked every 10 s), and when the PC is unlocked or wakes up. An app run as administrator hides its input from every hook, so a try that didn't help waits longer and longer, up to about 10 minutes.
+- **Quiet when idle.** The site thread sleeps while per-site memory is off. The password check runs every second while the PC is used and every 15 s otherwise; the first key or mouse move after a pause of 2 s asks for a check right away.
+
+**Not covered.** The hooks still run on the main thread, with the settings window.
+
+---
+
+## 82. "Từ giữ nguyên": the user's own words, and ESUS
+
+**Status:** Built (2026-12-23, this fork). The box is in the Windows app.
+
+**User story.** As someone whose text is full of names and jargon, I want to tell Vikey which words to leave alone, without waiting for a new build.
+
+**Decision.**
+
+- **A box in "Tự chuyển"**: words that always stay as typed, in both languages, in any case ("Pessac", "taf"). They go back to their keys at a space or punctuation, not at Enter (D62). The language doesn't change because of them, except when a doubled tone key already switched to English inside the word ("Pes-s-ac", D18). Only the letters a to z: a word with an accent isn't Telex anyway (D78). The list stays on the PC.
+- While that box has the focus, keys go through as typed.
+- **"ESUS" stays "ESUS", not "EUS".** The undo of a tone is the same key right after it. With a vowel between the two, the second is a letter of the word, unless the word without the first one is common (`AS_APART_SINGLE`).
+- "cest", "chuis" and "dej" joined the French words.
+
+**Not covered.** A kept word can't be typed as the Vietnamese word with the same keys: with "taf" in the list, "tà" needs the word taken out again.
+
+---
+
 ## 81. French words stay French: est, dans, mais
 
 **Status:** Built (2026-12-23, this fork). On by default on Windows ("Gõ lẫn tiếng Pháp"), off in the engine, so the other platforms and their locked tests don't change.

@@ -162,6 +162,13 @@ bool vAutoSwitchFixDoubledKey(const Uint32* keys, const int& count);
  * vFrenchContext: how French (> 0) or Vietnamese (< 0) the last words were; the app sets it to 0 when the text changes
  * (another app, a click). vFrenchNote: adds a word the engine doesn't see ("été", typed on an AZERTY keyboard).
  */
+/**
+ * The user's own words (D82): names, jargon, abbreviations that always stay as typed ("Pessac", "taf"), in both
+ * languages, without switching. text: the words in any case, separated by anything that isn't a letter. A word with an
+ * accented letter is skipped: the engine never sees one.
+ */
+void vSetKeptWords(const string& text);
+
 extern int vFrench;
 extern float vFrenchContext;
 void vFrenchNote(const float& evidence);

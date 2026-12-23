@@ -1,0 +1,7 @@
+# The user's own words (D82), run with VIKEY_KEEP="Pessac, taf". Same columns as rules.tsv.
+D82	1	taf cuar tooi 	taf của tôi 	1	kept, and the language stays Vietnamese
+D82	1	TAF, 	TAF, 	1	any case, any break
+D82	0	taf 	taf 	0	English mode: not turned into "tà"
+D82	0	cos taf 	có taf 	1	look-back doesn't take it along either
+D82	1	pessac 	pessac 	0	both s's stay
+D82	1	tafs hoaf 	tá hoà 	1	only the whole word is kept
