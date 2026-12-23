@@ -610,13 +610,14 @@ LRESULT Surface::handle(UINT m, WPARAM w, LPARAM l) {
         } else setFocus(0, false);
         redraw(); return 0; }
     case WM_LBUTTONUP: {
+        // what was pressed, read before ReleaseCapture: it sends WM_CAPTURECHANGED at once, which forgets it
         float x = dipX(), y = dipY();
-        _down = false;
+        int id = at(x, y), p = pressed; bool thumbDrag = _thumbDrag;
+        _down = false; pressed = 0; _thumbDrag = false; hover = id;
         if (GetCapture() == hwnd) ReleaseCapture();
-        if (_thumbDrag) { _thumbDrag = false; redraw(); return 0; }
-        int id = at(x, y), p = pressed; pressed = 0; hover = id;
-        if (p && p == id && !isBox(id)) click(id);
-        redraw(); return 0; }
+        redraw();
+        if (!thumbDrag && p && p == id && !isBox(id)) click(id);   // last: the click may close the window
+        return 0; }
     case WM_CAPTURECHANGED: if ((HWND)l != hwnd) { _down = false; _thumbDrag = false; if (pressed) { pressed = 0; redraw(); } } return 0;
     case WM_MOUSEWHEEL: {
         float step = GET_WHEEL_DELTA_WPARAM(w) * 60.0f / WHEEL_DELTA;
@@ -645,7 +646,7 @@ LRESULT Surface::handle(UINT m, WPARAM w, LPARAM l) {
         }
         switch (vk) {
         case VK_TAB: moveFocus(GetKeyState(VK_SHIFT) < 0); return 0;
-        case VK_SPACE: case VK_RETURN: if (focus) { keyboard = true; click(focus); redraw(); } return 0;
+        case VK_SPACE: case VK_RETURN: if (focus) { keyboard = true; redraw(); click(focus); } return 0;
         case VK_PRIOR: scrollTo(_scroll - _view.h * 0.9f); return 0;
         case VK_NEXT: scrollTo(_scroll + _view.h * 0.9f); return 0;
         case VK_HOME: if (GetKeyState(VK_CONTROL) < 0) scrollTo(0); return 0;

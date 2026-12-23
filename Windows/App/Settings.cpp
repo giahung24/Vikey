@@ -578,7 +578,7 @@ protected:
     void click(int id) override {
         switch (id) {
         case G_BACK: if (step > 0) go(step - 1); break;
-        case G_NEXT: if (step == S_EMOJI) { prefs::setInt(L"OnboardingDone", 1); close(); return; } go(step + 1); break;
+        case G_NEXT: if (step == S_EMOJI) { prefs::setInt(L"OnboardingDone", 1); PostMessageW(hwnd, WM_CLOSE, 0, 0); return; } go(step + 1); break;   // closed after this returns
         case G_REC: switchRec.on = !switchRec.on; break;
         case G_EMOJIKEY: emojiRec.on = !emojiRec.on; break;
         case G_BEEP: { prefs::setInt(L"SwitchKeyStatus", currentHotkey() ^ 0x8000); core::reloadSettings(); afterHotkeyChange(); break; }
