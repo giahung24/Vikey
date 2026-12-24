@@ -5,6 +5,39 @@ Each entry records what was asked, what was decided, and its status. Newest firs
 
 Status values: **Shipped** (in a build Tony has), **Agreed** (decided, not built yet), **Rejected**.
 
+## 86. French words by the words around them, from messages like the user's
+
+**Status:** Built (2026-12-24, this fork). Measured, not yet tried on the user's own messages.
+
+**User story.** As someone who writes to colleagues in Vietnamese with French in it, I want "họp với chef" to keep "chef" and "nấu chè" to stay "chè", "je prends le bus" to keep "bus" and "cho bé bú" to stay "bú".
+
+**Problem.** D81 decides a French word from how common each reading is and whether the words just before read as French. After Vietnamese words that gives the Vietnamese reading, even when the word before plainly goes with the French one ("với chef", "tháng mars", "bằng bus"); a sentence that starts with the French word has nothing to go on ("mes parents", "dans dix minutes"). D30's word pairs cover Vietnamese and English only, from text with almost no French.
+
+**Decision.**
+
+- **Messages written for it** (`Tools/autoswitch/fr_pairs`): 973 chat messages mixing Vietnamese, French and English around the words that went wrong most, each in both senses, and 2153 more made from short fragments (`generate.py`). A fifth of the hand-written ones (`chat_heldout.txt`) is kept out of everything, for measuring.
+- **A table of word pairs** (`build_french_pairs.py` → `Engine/FrenchPairData.h`, 5716 pairs, about 110 KB in the app): for each such word, how often its Vietnamese and its French reading come after a word, or before one, in those messages and in French text (Universal Dependencies treebanks, the most common pairs of Google Books). A pair seen fewer than twice isn't kept.
+- **The word before votes** in both modes, like D30: 10× more often one way moves the reading 4 points per 10× (`AS_FR_PAIR_W`), at most 30× that. **The word after** takes the word just before it back to French when it leans 10× French ("mé parents" → "mes parents"); only that one word.
+- **Settings tried by machine**, each change kept only if the French errors went down and not one Vietnamese, Vietnamese–English or English set got a word worse (scored on each half of the messages with the table made from the other half): `AS_FR_LOOKBACK` 30 → 20, a Vietnamese-only word counts −10 instead of −15 against French, a word that looks the same both ways up to 12 instead of 8. `AS_FR_SWITCH` 25 helped too but made "dán tem" French (D81's case), so it stays 30.
+
+**Results** (wrong words, Vietnamese mode / English mode). Kept-out messages: 20 → 9 / 28 → 23 of 890. French test text: 68 → 53 / 13 → 13; French with English: 41 → 34 / 22 → 22; French inserted in Vietnamese: 53 → 48 / 56 → 53. Vietnamese, Vietnamese–English and English sets: no word worse (English test 54 → 53).
+
+**Not covered.** English mode gains less: a Vietnamese word whose keys are a French word ("phân bón", "trói chặt" at the start) still often stays as typed. Words that are common both ways in the same place stay a guess ("nos"/"nó" at the start of a message).
+
+---
+
+## 85. A tone key further on doesn't split a doubled vowel: heure, reste, mesures
+
+**Status:** Built (2026-12-24, this fork). Widens D79.
+
+**User story.** As someone typing French, I want "heure", "reste" and "mesures" to stay as typed, not "hểu", "rết", "mếu".
+
+**Problem.** D79 stops the tone key between the two keys of a doubled vowel ("rejeu") from making Vietnamese. When the tone key comes after other letters ("h-e-u-r-e", "r-e-s-t-e"), Telex still joins the two e's into ê and puts the tone on it.
+
+**Decision.** The same rule when the tone key is further on, but only when the keys as typed are an English or French word: "huyenje" still gives "huyện" (no word), "reeuj" still "rệu". Of 1320 Vietnamese words typed in that order (tone key before the second e/a/o), 28 stayed as typed before and 29 after; without the known-word condition about six times more would have.
+
+---
+
 ## 84. Windows 11's look: PixelPier's layout, sharp on every screen
 
 **Status:** Built (2026-12-23, this fork, Windows only). Replaces the macOS-style windows on Windows (GDI+ and child controls).

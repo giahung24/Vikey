@@ -204,6 +204,9 @@ int vAutoSwitchWordSide(const Uint32* keys, const int& count);
 extern int vAutoSwitchLastSide;
 /** Word pairs for ties (D30, experiment): load "prev<TAB>next<TAB>count" lines; weight 0 = off. */
 void vAutoSwitchSetBigrams(const char* path, const float& weight, const int& minCount);
+void vAutoSwitchSetFrenchPairs(const char* path);   //D86: tests load the pair counts as TSV instead of the built-in table
+extern float vFrenchPairWeight;
+extern int vFrenchPairMin, vFrenchPairNext;
 /** Word triples for ties (D34, experiment): "w1<TAB>w2<TAB>w3<TAB>count" lines; tried before word pairs. */
 void vAutoSwitchSetTrigrams(const char* path, const float& weight, const int& minCount);
 

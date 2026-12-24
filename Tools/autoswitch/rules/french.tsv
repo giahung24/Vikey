@@ -19,3 +19,12 @@ D81	1	car nhaf 	cả nhà 	1	more common in Vietnamese
 D81	1	nos noob 	nó noob 	0	an English word doesn't make "nó" French
 D81	0	con gais 	con gái 	1	"con" says nothing about French
 D81	0	boost 	boost 	0	English words are not touched
+D85	1	heure 	heure 	0	a tone key further on doesn't split "ee": French "heure", not "hểu"
+D85	1	il reste deux 	il reste deux 	0	not "rết"
+D85	1	mesures 	mesures 	0	not "mếu"
+D86	1	hojp vowis chef 	họp với chef 	0	"với chef" in our chat messages, not "với chè"
+D86	1	naaus chef 	nấu chè 	1	"nấu chè"
+D86	1	le chef 	le chef 	0	French before it
+D86	1	mes parents arrivent 	mes parents arrivent 	0	the word after takes "mé" back to "mes"
+D86	1	bij trois tay 	bị trói tay 	1	"bị trói"
+D86	0	cho bes bus 	cho bé bú 	1	English mode too

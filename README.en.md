@@ -27,8 +27,8 @@ keyboard. Only the Windows app is maintained here; the macOS, iOS, Android and L
 | | Vikey 1.0.34 | This build |
 |---|---|---|
 | **Keyboard layout** | English or Vietnamese layouts only | Any Windows layout, AZERTY included: `é`, `è`, `ç`, `à` and the punctuation come out as the keyboard says ([D78](DECISIONS.md)) |
-| **French** | `est`, `dans`, `mais` become `ét`, `dán`, `mái` | French words stay French, also mixed with Vietnamese and English. On held-out French text, wrong words fell from 4.6% to 0.2% ([D81](DECISIONS.md)) |
-| **Tone keys** | `rejeu` becomes `rệu` | A tone key must follow its vowel: `rejeu` stays, `reeuj` gives `rệu` ([D79](DECISIONS.md)) |
+| **French** | `est`, `dans`, `mais` become `ét`, `dán`, `mái` | French words stay French, also mixed with Vietnamese and English. On held-out French text, wrong words fell from 4.6% to 0.2% ([D81](DECISIONS.md)). The word before or after picks the reading: `họp với chef`, `nấu chè`, `mes parents` ([D86](DECISIONS.md)) |
+| **Tone keys** | `rejeu` becomes `rệu` | A tone key must follow its vowel: `rejeu`, `heure`, `reste` stay, `reeuj` gives `rệu` ([D79](DECISIONS.md), [D85](DECISIONS.md)) |
 | **Your own words** | — | "Từ giữ nguyên": names and jargon that always stay as typed (`Pessac`, `taf`). `ESUS` and `Asus` stay too ([D82](DECISIONS.md)) |
 | **Network** | Checks for updates, can send crash reports | **Never connects anywhere.** No key is ever written to disk; per-site memory is off by default; DLLs load from System32 only ([D80](DECISIONS.md)) |
 | **Reliability** | — | Nothing slow runs while a key waits, and the keyboard hook comes back by itself if Windows drops it (after sleep, unlock…) ([D83](DECISIONS.md)) |

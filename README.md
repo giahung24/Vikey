@@ -27,8 +27,8 @@ phím kiểu Pháp. Ở đây chỉ có bản Windows được sửa và bảo t
 | | Vikey 1.0.34 | Bản này |
 |---|---|---|
 | **Bàn phím** | Chỉ chạy với bàn phím tiếng Anh hoặc tiếng Việt | Mọi kiểu bàn phím của Windows, kể cả AZERTY: `é`, `è`, `ç`, `à` và dấu câu ra đúng như trên bàn phím ([D78](DECISIONS.md)) |
-| **Tiếng Pháp** | `est`, `dans`, `mais` thành `ét`, `dán`, `mái` | Từ tiếng Pháp giữ nguyên, kể cả khi gõ lẫn với tiếng Việt và tiếng Anh. Trên văn bản tiếng Pháp chưa dùng để chỉnh, tỉ lệ từ sai giảm từ 4,6% còn 0,2% ([D81](DECISIONS.md)) |
-| **Phím dấu** | `rejeu` thành `rệu` | Phím dấu phải đi sau nguyên âm của nó: `rejeu` giữ nguyên, `reeuj` ra `rệu` ([D79](DECISIONS.md)) |
+| **Tiếng Pháp** | `est`, `dans`, `mais` thành `ét`, `dán`, `mái` | Từ tiếng Pháp giữ nguyên, kể cả khi gõ lẫn với tiếng Việt và tiếng Anh. Trên văn bản tiếng Pháp chưa dùng để chỉnh, tỉ lệ từ sai giảm từ 4,6% còn 0,2% ([D81](DECISIONS.md)). Từ đứng trước hoặc sau giúp chọn nghĩa: `họp với chef`, `nấu chè`, `mes parents` ([D86](DECISIONS.md)) |
+| **Phím dấu** | `rejeu` thành `rệu` | Phím dấu phải đi sau nguyên âm của nó: `rejeu`, `heure`, `reste` giữ nguyên, `reeuj` ra `rệu` ([D79](DECISIONS.md), [D85](DECISIONS.md)) |
 | **Từ của bạn** | — | "Từ giữ nguyên": tên riêng, từ chuyên môn luôn để đúng như bạn gõ (`Pessac`, `taf`). `ESUS`, `Asus` cũng giữ nguyên ([D82](DECISIONS.md)) |
 | **Mạng** | Tự kiểm tra bản mới, có thể gửi báo cáo lỗi | **Không kết nối đi đâu cả.** Không bao giờ ghi phím bạn gõ xuống máy; "Nhớ theo trang web" tắt sẵn; chỉ nạp thư viện (DLL) từ thư mục hệ thống ([D80](DECISIONS.md)) |
 | **Độ ổn định** | — | Không việc chậm nào chạy trong lúc một phím đang chờ; Windows ngắt bộ bắt phím (sau khi ngủ, mở khoá…) thì Vikey tự bật lại ([D83](DECISIONS.md)) |

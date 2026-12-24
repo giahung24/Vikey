@@ -15,6 +15,7 @@
 #include "EnglishFormsData.h"
 #include "FrenchData.h"
 #include "BigramData.h"
+#include "FrenchPairData.h"
 #include <string>
 #include <unordered_map>
 #include <cstdio>
@@ -1407,10 +1408,14 @@ int vFrench = 0;
 #define AS_FR_SWITCH 30       //French when the French reading is this many points more common than the Vietnamese one, with the context
 #endif
 #ifndef AS_FR_LOOKBACK
-#define AS_FR_LOOKBACK 30     //a plain word that makes the context this French takes the ambiguous words just before it along
+#define AS_FR_LOOKBACK 20     //a plain word that makes the context this French takes the ambiguous words just before it along (D86: was 30)
 #endif
+#ifndef AS_FR_CONTEXT_MAX
 #define AS_FR_CONTEXT_MAX 25
+#endif
+#ifndef AS_FR_DECAY
 #define AS_FR_DECAY 0.7f
+#endif
 float vFrenchContext = 0;     //> 0: the words so far read as French, < 0: as Vietnamese (points, fading word by word)
 
 static int asFrenchScore(const char* word) {
@@ -1427,22 +1432,28 @@ static inline int asLiteralScore(const char* word) {
 #ifndef AS_FR_RARE
 #define AS_FR_RARE 5
 #endif
-static bool asIsFrench(const char* raw, const int& vn, const int& en) {
+static bool asIsFrench(const char* raw, const int& vn, const int& en, const int& pair = 0) {
     if (vFrench && _afterDigit && strcmp(raw, "er") == 0) return true;   //1er
     const int fr = asFrenchScore(raw);
     if (fr == AS_MISSING || fr < en) return false;
     if (vn == AS_MISSING) return true;
     float context = vFrenchContext;
     if (vn < AS_FR_RARE && context < -10) context = -10;
-    return fr - vn + context + (_afterHyphen ? 25 : 0) >= AS_FR_SWITCH;
+    return fr - vn + context + (_afterHyphen ? 25 : 0) - pair >= AS_FR_SWITCH;   //pair: D86
 }
+#ifndef AS_FR_VN_ONLY
+#define AS_FR_VN_ONLY 10      //a word that is Vietnamese only (D86: was 15)
+#endif
+#ifndef AS_FR_SAME_MOST
+#define AS_FR_SAME_MOST 12    //at most this much from a word that looks the same both ways (D86: was 8)
+#endif
 /** What a finished word says about the language around it: fr, vn = its scores; same = it looks the same both ways. */
 static float asFrenchEvidence(const char* raw, const int& vn, const bool& same) {
     const int fr = asFrenchScore(raw);
     if (fr == AS_MISSING && vn == AS_MISSING) return 0;
     if (vn == AS_MISSING) return asEnglishScore(raw) > fr - 10 ? 0 : 15;   //"test", "bug", "code" are French words too, but no sign of French
-    if (fr == AS_MISSING) return asEnglishScore(raw) > vn ? 0 : -15;
-    const float most = same ? 8 : 15, d = (float)(fr - vn);
+    if (fr == AS_MISSING) return asEnglishScore(raw) > vn ? 0 : -AS_FR_VN_ONLY;
+    const float most = same ? AS_FR_SAME_MOST : 15, d = (float)(fr - vn);
     return d > most ? most : d < -most ? -most : d;
 }
 void vFrenchNote(const float& evidence) {
@@ -1636,6 +1647,74 @@ static int asBigramVote(const char* prevLetters, const bool& prevVietnamese, con
     return (int)lround(v * _asBigramWeight);
 }
 
+// ---- French word pairs (D86) ------------------------------------------------------------------------------
+// For a French word Telex also reads as Vietnamese (chef/chè, trois/trói), how often each reading goes with the word
+// before it ("họp với chef", "nấu chè", "le chef") or after it ("mes parents"): our mixed chat messages, French text.
+#ifndef AS_FR_PAIR_W
+#define AS_FR_PAIR_W 4.0f      //points per 10x
+#endif
+#ifndef AS_FR_PAIR_MIN
+#define AS_FR_PAIR_MIN 2       //both readings together seen this often, or no vote (the table keeps no rarer pair)
+#endif
+#ifndef AS_FR_PAIR_NEXT
+#define AS_FR_PAIR_NEXT 10     //the word after takes the ambiguous one back to French when it leans this far (10x)
+#endif
+float vFrenchPairWeight = AS_FR_PAIR_W;
+static bool _asFrPairBack = false;   //the word after asked for the one before to go back to French (D86)
+int vFrenchPairMin = AS_FR_PAIR_MIN, vFrenchPairNext = AS_FR_PAIR_NEXT;
+static std::unordered_map<std::string, std::pair<int, int>>* _asFrPairs = nullptr;   //loaded at run time (tests) instead
+void vAutoSwitchSetFrenchPairs(const char* path) {
+    if (!path) return;
+    FILE* f = fopen(path, "r"); if (!f) return;
+    if (!_asFrPairs) _asFrPairs = new std::unordered_map<std::string, std::pair<int, int>>();
+    char line[256];
+    while (fgets(line, sizeof line, f)) {   //kind other keys vietnamese french
+        char* t[4]; char* p = line; int n = 0;
+        while (n < 4 && (p = strchr(p, '\t'))) { *p++ = 0; t[n++] = p; }
+        if (n < 4) continue;
+        (*_asFrPairs)[std::string(line) + t[0] + "\t" + t[1]] = std::make_pair(atoi(t[2]), atoi(t[3]));
+    }
+    fclose(f);
+}
+static bool asFrenchPairCounts(const std::string& key, int& v, int& f) {
+    if (_asFrPairs) { auto it = _asFrPairs->find(key); if (it == _asFrPairs->end()) return false; v = it->second.first; f = it->second.second; return true; }
+    int lo = 0, hi = kFrenchPairCount - 1;
+    while (lo <= hi) {
+        int mid = (lo + hi) / 2, c = strcmp(kFrenchPairKeys + kFrenchPairOffsets[mid], key.c_str());
+        if (c == 0) { v = kFrenchPairVietnamese[mid]; f = kFrenchPairFrench[mid]; return true; }
+        if (c < 0) lo = mid + 1; else hi = mid - 1;
+    }
+    return false;
+}
+/** > 0: the Vietnamese reading of keys goes with that word, < 0: the French one (10 = 10x), weighted; 0: no data.
+ *  kind 'P': other is the word before, 'N': the word after. otherVietnamese: other shows as Vietnamese; its other reading is tried too. */
+static int asFrenchPairVote(const char& kind, const char* otherLetters, const bool& otherVietnamese, const char* keys) {
+    if (!vFrench || vFrenchPairWeight <= 0) return 0;
+    std::string o;
+    for (int pass = 0; pass < 2; pass++) {
+        const bool vietnamese = pass == 0 ? otherVietnamese : !otherVietnamese;
+        if (!asSurface(otherLetters, vietnamese, o)) continue;
+        int v = 0, f = 0;
+        if (!asFrenchPairCounts(std::string(1, kind) + o + "\t" + keys, v, f) || v + f < vFrenchPairMin) continue;
+        double d = 10 * log10((v + 0.5) / (f + 0.5));
+        if (d > 30) d = 30; if (d < -30) d = -30;
+        return (int)lround(d * vFrenchPairWeight);
+    }
+    return 0;
+}
+/** Vietnamese mode: the word just before is a French word shown as Vietnamese, and raw, the word after it, says it was French. */
+static bool asFrenchPairAfter(const char* raw) {
+    char praw[AS_KEY_LEN];
+    return vFrench && _asPrevCount >= 1 && _asPrev[0].lookbackOk && !_asPrev[0].same && asRawWord(_asPrev[0].raw, _asPrev[0].rawCount, praw) &&
+           asFrenchScore(praw) != AS_MISSING && asFrenchPairVote('N', raw, false, praw) <= -vFrenchPairNext;
+}
+/** The French pair vote with the word before this one, in Vietnamese mode. */
+static int asFrenchPairBefore(const char* keys) {
+    char praw[AS_KEY_LEN];
+    if (!vFrench || _asPrevCount < 1 || !asRawWord(_asPrev[0].raw, _asPrev[0].rawCount, praw)) return 0;
+    return asFrenchPairVote('P', praw, !_asPrev[0].same, keys);
+}
+
 // ---- Capitalised mid-sentence ties (D37) ------------------------------------------------------------------
 // "Max"/"Mã", "Bar"/"Bả", "Docs"/"Dóc": in the middle of a sentence a capital means a name or a brand, and
 // real Vietnamese text says which reading people write that way. Loaded at run time for now; off when not loaded.
@@ -1825,16 +1904,33 @@ static bool asHasLiteralWordShape(const Uint32* keys, int count, bool telexToneE
 #ifndef AS_SPLIT_VN
 #define AS_SPLIT_VN 4   //rệu -5, rệt 3 | việt 15, kệ 18, nhất 32
 #endif
-/** The tone key typed between the two keys of â ê ô ("rejeu", "rejet"). People type the vowel first and the tone after
- *  it ("reeuj", "reuej"), so in this order only a common syllable is Vietnamese ("viejet", "nhasat"): D79. */
-static bool asToneSplitsDouble(const Uint32* keys, const int& count) {
+/** The tone key typed between the two keys of â ê ô ("rejeu", "rejet"), right after the vowel or further on ("heure",
+ *  "reste", "mesures": D85). People type the vowel first and the tone after it ("reeuj", "reuej", "heeur"), so in this
+ *  order only a common syllable is Vietnamese ("viejet", "nhasat"): D79. 1: right after, 2: further on. */
+static int asToneSplitsDouble(const Uint32* keys, const int& count) {
     for (int x = 0; x + 2 < count; x++) {
-        const char c = asLetterOf(keys[x]), t = asLetterOf(keys[x + 1]);
-        if ((c == 'a' || c == 'e' || c == 'o') && (t == 's' || t == 'f' || t == 'r' || t == 'x' || t == 'j') &&
-            asLetterOf(keys[x + 2]) == c && (x == 0 || asLetterOf(keys[x - 1]) != c) &&
-            (x + 3 >= count || asLetterOf(keys[x + 3]) != c)) return true;   //not a real "oo" ("xoong")
+        const char c = asLetterOf(keys[x]);
+        if (c != 'a' && c != 'e' && c != 'o') continue;
+        if ((x > 0 && asLetterOf(keys[x - 1]) == c) || asLetterOf(keys[x + 1]) == c) continue;   //â typed the usual way
+        bool tone = false;
+        for (int z = x + 1; z < count; z++) {
+            const char k = asLetterOf(keys[z]);
+            if (k == c) {   //the key that makes the â/ê/ô: after a tone key, and not a real "oo" ("xoong")
+                if (tone && (z + 1 >= count || asLetterOf(keys[z + 1]) != c)) return z == x + 2 ? 1 : 2;
+                break;
+            }
+            if (k == 's' || k == 'f' || k == 'r' || k == 'x' || k == 'j') tone = true;   //after a vowel, Telex reads these as tones
+            else if (k == 0) break;
+        }
     }
-    return false;
+    return 0;
+}
+/** D79/D85: the Vietnamese reading doesn't count. Further on, only for keys that are a French or English word as typed
+ *  ("reste", "dense"): someone who adds the ê at the end of a Vietnamese word ("huyenje") still gets "huyện". */
+static bool asSplitIsNotVietnamese(const Uint32* keys, const int& count, const char* raw, const int& vn) {
+    if (vn >= AS_SPLIT_VN) return false;
+    const int split = asToneSplitsDouble(keys, count);
+    return split == 1 || (split == 2 && asLiteralScore(raw) != AS_MISSING);
 }
 
 /** The same keys, capitals aside ("His his"). */
@@ -1845,6 +1941,7 @@ static bool asSameLetters(const Uint32* a, const int& na, const Uint32* b, const
 }
 
 static bool asShouldRestoreToEnglishCore(bool& literalOnly) {
+    _asFrPairBack = false;
     if (!asEnabled() || (!_asWordStartOk && !(vFrench && (_afterHyphen || _afterDigit)))) return false;
     asInitLetters();
     if (_stateIndex < 2 || _stateIndex < _index) return false;
@@ -1852,7 +1949,7 @@ static bool asShouldRestoreToEnglishCore(bool& literalOnly) {
         char word[AS_KEY_LEN], raw[AS_KEY_LEN];
         bool transformed;
         return asWordKey(word, transformed) && transformed && asFewCapitals(KeyStates, _stateIndex) &&
-               asRawWord(KeyStates, _stateIndex, raw) && (!_afterDigit || strcmp(raw, "er") == 0) && asIsFrench(raw, asVietnameseScore(word), asEnglishScore(raw));
+               asRawWord(KeyStates, _stateIndex, raw) && (!_afterDigit || strcmp(raw, "er") == 0) && asIsFrench(raw, asVietnameseScore(word), asEnglishScore(raw), asFrenchPairBefore(raw));
     }
     //D69: the same keys as the word just before read the same way, when that one stayed Vietnamese or auto switch
     //just turned it Vietnamese ("his his" -> "hí hí", then "hí" again)
@@ -1891,6 +1988,8 @@ static bool asShouldRestoreToEnglishCore(bool& literalOnly) {
             if (e > 0 && vFrenchContext * AS_FR_DECAY + e >= AS_FR_LOOKBACK * 0.5f)
                 for (int b = 0; b < _asPrevCount && _asPrev[b].lookbackOk; b++) if (!_asPrev[b].same) return true;
         }
+        //D86: the word after says the ambiguous one just before was French ("mé parents" -> "mes parents")
+        if (asRawWord(KeyStates, _stateIndex, raw) && asFrenchPairAfter(raw)) { _asFrPairBack = true; return true; }
         //An English-only word that looks the same in both modes ("makes") right after an ambiguous word that
         //stayed Vietnamese ("thí" = this): together they are English. Switch now and fix the earlier word.
         if (_asPrevCount < 1 || !_asPrev[0].lookbackOk || _asPrev[0].same) return false;
@@ -1905,11 +2004,11 @@ static bool asShouldRestoreToEnglishCore(bool& literalOnly) {
     if (!asRawWord(KeyStates, _stateIndex, raw)) return false;
     int en = asEnglishScore(raw);
     int vn = asVietnameseScore(word);
-    const bool split = vn < AS_SPLIT_VN && _asDropN == 0 && asToneSplitsDouble(KeyStates, _stateIndex);   //"rejeu" isn't "rệu" (D79); a dropped key is Telex's real "oo" ("toxoong")
+    const bool split = _asDropN == 0 && asSplitIsNotVietnamese(KeyStates, _stateIndex, raw, vn);   //"rejeu" isn't "rệu" (D79, D85); a dropped key is Telex's real "oo" ("toxoong")
     if (split) vn = AS_MISSING;
     //D81: a French word. One that isn't a Vietnamese word stays ("pourrait", "sais" typed after "je"); one that is, when it's
     //much more common than the Vietnamese one ("est", not "ét") or the words around it are French ("dans mes", "je vais")
-    if (asFewCapitals(KeyStates, _stateIndex) && asIsFrench(raw, vn, en)) return true;
+    if (asFewCapitals(KeyStates, _stateIndex) && asIsFrench(raw, vn, en, asFrenchPairBefore(raw))) return true;
     //a capitalised word mid-sentence (D37): which capitalised reading real text uses
     if (_asCapMid && vn != AS_MISSING && _asPrevCount >= 1 && asCapitalisedOnly(KeyStates, _stateIndex)) {   //names need not be English words (Los, Las)
         int cv = asCapVote(raw);
@@ -2035,7 +2134,7 @@ static bool asHyphenRestore() {
     if (!ok || !transformed) return false;
     if (vFrench) {   //D81: est-ce, dix-huit, sur-mesure
         char raw[AS_KEY_LEN];
-        if (asFewCapitals(KeyStates, _stateIndex) && asRawWord(KeyStates, _stateIndex, raw) && asIsFrench(raw, asVietnameseScore(word), asEnglishScore(raw))) return true;
+        if (asFewCapitals(KeyStates, _stateIndex) && asRawWord(KeyStates, _stateIndex, raw) && asIsFrench(raw, asVietnameseScore(word), asEnglishScore(raw), asFrenchPairBefore(raw))) return true;
     }
     //only words starting with w (Telex "ư"): "nơ-ron", "rơ-moóc", "táp-lô" are Vietnamese loanwords
     if (asLetterOf(KeyStates[0]) != 'w') return false;
@@ -2077,8 +2176,12 @@ static void asRestoreToEnglish(const int& handleCode, bool literalOnly) {
     bool acronym = !asFewCapitals(KeyStates, _stateIndex);
     char now[AS_KEY_LEN];
     //the word itself is French, or an elision or the like asked for it (one letter)
-    const bool french = vFrench && asRawWord(KeyStates, _stateIndex, now) && (_stateIndex < 2 || strcmp(now, "qu") == 0 || asFrenchEvidence(now, AS_MISSING, false) > 0);
-    while (!literalOnly && !acronym && back < _asPrevCount && _asPrev[back].lookbackOk && (french || !_asPrev[back].french) &&
+    bool french = vFrench && asRawWord(KeyStates, _stateIndex, now) && (_stateIndex < 2 || strcmp(now, "qu") == 0 || asFrenchEvidence(now, AS_MISSING, false) > 0);
+    //D86: the word before is French because this one goes with its French reading ("mes parents"): only that one goes back
+    const bool pairBack = _asFrPairBack || (vFrench && !french && !literalOnly && asRawWord(KeyStates, _stateIndex, now) && asFrenchPairAfter(now));
+    if (pairBack) french = true;
+    _asFrPairBack = false;
+    while (!literalOnly && !acronym && back < _asPrevCount && _asPrev[back].lookbackOk && (french || !_asPrev[back].french) && (!pairBack || back < 1) &&
            newCount + _asPrev[back].rawCount + 1 < MAX_BUFF && deleteCount + _asPrev[back].shownCount + 1 < MAX_BUFF) {
         newCount += _asPrev[back].rawCount + 1;
         deleteCount += _asPrev[back].shownCount + 1;
@@ -2236,7 +2339,7 @@ bool vAutoSwitchCheckEnglishWord(const Uint32* keys, const int& count,
     int resultCount;
     Uint32 states[MAX_BUFF];   //the engine's own form of the result, for Backspace after the switch
     int vn = asReplay(keys, count, result, resultCount, NULL, states);
-    if (vn < AS_SPLIT_VN && asToneSplitsDouble(keys, count)) vn = AS_MISSING;   //"rejeu" isn't "rệu" (D79)
+    if (asSplitIsNotVietnamese(keys, count, raw, vn)) vn = AS_MISSING;   //"rejeu" isn't "rệu" (D79, D85)
     bool guard = en != AS_MISSING;   //D22 below
     if (vFrench) {   //D81: inside French, a French word needs a Vietnamese one that much more common ("nos" stays, "nó" after Vietnamese)
         const bool french = asFrenchScore(raw) != AS_MISSING;
@@ -2244,9 +2347,13 @@ bool vAutoSwitchCheckEnglishWord(const Uint32* keys, const int& count,
         vFrenchNote(asFrenchEvidence(raw, vn != AS_MISSING ? vn : asVietnameseScore(raw), vn == AS_MISSING));
         const int english = asEnglishScore(raw);   //the context moves the French reading only: "boost" stays after Vietnamese
         if (french) {
-            const int fr = asFrenchScore(raw) + (int)(context > 12 ? 12 : context < -12 ? -12 : context);
+            //D86: the word before votes for a reading ("họp với chef", "nấu chè", "le chef")
+            char praw[AS_KEY_LEN];
+            const int pair = vn != AS_MISSING && previousN >= 1 && previousCounts[0] >= 1 && asRawWord(previous[0], previousCounts[0], praw) ?
+                             asFrenchPairVote('P', praw, false, raw) : 0;
+            const int fr = asFrenchScore(raw) + (int)(context > 12 ? 12 : context < -12 ? -12 : context) - pair;
             //no French around: only a French word much more common than the Vietnamese one counts ("dans" stays, "nos" is "nó")
-            en = context <= 0 && vn != AS_MISSING && fr - vn < AS_PREFER ? english : std::max(english, fr);
+            en = context <= 0 && pair > -vFrenchPairNext && vn != AS_MISSING && fr - vn < AS_PREFER ? english : std::max(english, fr);
         }
         if (en == AS_MISSING || (french && english == AS_MISSING && context <= 0)) guard = false;   //"con gais": "con" is no sign of English or French
     }

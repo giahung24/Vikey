@@ -251,5 +251,8 @@ D79	1	rox reejt 	rõ rệt 	1	the rare word in its usual order stays
 D79	1	viejet 	việt 	1	a common word typed in that order still converts
 D79	0	nhasat 	nhất 	1	same in English mode
 D79	1	toxoong 	toõng 	1	a real "oo" (three o keys) isn't a split ô
+D85	1	dense 	dense 	0	the tone key comes later (e.g. "heure", "reste") and the keys make a known word: not "dếnn"
+D85	1	reuse 	reuse 	0	not "rếu"
+D85	1	huyenje 	huyện 	1	the same order of keys that is no word stays Vietnamese
 D82	1	ESUS 	ESUS 	0	a vowel between the two s's: a letter of the word, not the undo of the tone
 D82	1	esus, 	esus, 	0	same in lowercase
