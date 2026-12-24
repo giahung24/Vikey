@@ -4,3 +4,7 @@ rejeux
 cest
 chuis
 dej
+maj
+exo
+exos
+taf

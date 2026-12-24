@@ -28,3 +28,5 @@ D86	1	le chef 	le chef 	0	French before it
 D86	1	mes parents arrivent 	mes parents arrivent 	0	the word after takes "mé" back to "mes"
 D86	1	bij trois tay 	bị trói tay 	1	"bị trói"
 D86	0	cho bes bus 	cho bé bú 	1	English mode too
+D81	1	calcule les features, maj le tableau 	calcule les features, maj le tableau 	0	"maj" (mise à jour) is in fr_extra.txt: no dictionary has it
+D81	1	caay maj 	cây mạ 	1	after Vietnamese it stays "mạ"
